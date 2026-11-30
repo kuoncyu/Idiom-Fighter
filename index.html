@@ -447,6 +447,11 @@ const APP_VERSION = '20261127d', APP_AUTHOR = '郭柏宏';
 // 版本更新紀錄（大廳「版本更新紀錄」磚會顯示）。★每次發佈新版本：在最上面加一筆 { v: '版本號', items: [重點條列] }；只顯示最近 5 筆，更舊的會自動被擠掉（CHANGE_KEEP）
 const CHANGE_KEEP = 5;
 const CHANGELOG = [
+    { v: '20261130a', items: [
+        '群組聊天改成一排「群組標籤」，一鍵切換多個群組（顯示人數、未讀數、👑 標示自己是群主），另有「全部群組」一覽可直接開啟聊天或進入管理；並修正切換群組後按「成員／管理」會開到原本那個群組的問題。',
+        '修正多人闖關倒下後，「XX 已倒下」的文字在結算、回大廳、改玩其他遊戲時一直停在畫面上不消失。',
+        '成就排行榜新增「累積雙星幣」與「花費雙星幣」兩個榜單（個人戰績也會顯示）。這兩項從本版開始累計，之前賺到或花掉的雙星幣不會補算。',
+    ] },
     { v: '20261127d', items: [
         '修正雙星挑戰第 19～27 關的 Boss 圖片與名稱：之前一直沿用第 1～9 關的 Boss，現在會正確顯示各關專屬的 Boss。',
     ] },
@@ -2219,6 +2224,7 @@ class Game {
     }
 
     resetStage() {
+        this.texts.pool.forEach(t => { t.active = false; });   // 清掉上一局殘留的浮動文字（例如多人闖關的「XX 已倒下」）
         this.boss = null; this.clearT = 0; this.bossSumT = 0; if (this.currentSub === 1) { this.stageStart = this.runClock || 0; this.stageStartFor = this.currentStage; }
         this.enemies = []; this.idiomBlocks = []; this.charItems = [];
         this.player.pos = new Vec2(WORLD.w / 2, WORLD.h - 150);
@@ -3233,7 +3239,7 @@ const coopPatch = (prof, res, row) => {   // 這一場結算後，要寫進某�
 };
 
 // ===== 排行榜分類 =====
-const RANK_ACH = [['totalDM', '累積暗物質', ' DM'], ['spentDM', '花費暗物質', ' DM'], ['totalGalaxy', '累積銀河幣', ''], ['spentGalaxy', '花費銀河幣', ''], ['pkWins', 'PK 勝場', ' 勝']];
+const RANK_ACH = [['totalDM', '累積暗物質', ' DM'], ['spentDM', '花費暗物質', ' DM'], ['totalGalaxy', '累積銀河幣', ''], ['spentGalaxy', '花費銀河幣', ''], ['totalTwin', '累積雙星幣', ''], ['spentTwin', '花費雙星幣', ''], ['pkWins', 'PK 勝場', ' 勝']];
 const RANK_CLR = [['bestScore', '破關分數'], ['clear', '單人總破關時間'], ['cclear', '多人總破關時間'], ['stage', '各關卡']];
 const ui = html => { G.uiLayer.innerHTML = html; };
 const toast = (msg, ms = 2800) => {
@@ -3274,7 +3280,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #chat-panel .ch-head button{background:none;border:1px solid #fff;color:#fff;border-radius:6px;cursor:pointer}
 #chat-panel .ch-tabs{display:flex}#chat-panel .ch-tabs button{flex:1;padding:6px;background:#0a0a1a;border:none;border-bottom:2px solid #223;color:#aaa;cursor:pointer;font-family:inherit}
 #chat-panel .ch-tabs button.on{color:var(--neon-blue);border-bottom-color:var(--neon-blue)}
-#ch-sel{padding:6px;display:flex;gap:6px;flex-wrap:wrap}#ch-sel select{flex:1;min-width:0;background:#0a0a1a;color:#fff;border:1px solid var(--neon-blue);border-radius:6px;padding:4px}
+#ch-sel{padding:6px;display:flex;gap:6px;flex-wrap:wrap}#ch-sel .gp-chips{display:flex;gap:6px;width:100%;overflow-x:auto;padding-bottom:3px;-webkit-overflow-scrolling:touch}#ch-sel .gp-chip{flex:none;max-width:9.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;position:relative;background:#0a0a1a;color:#cde;border:1px solid #334;border-radius:14px;padding:3px 10px;cursor:pointer;font-family:inherit;font-size:.82rem}#ch-sel .gp-chip small{margin-left:4px;color:#789}#ch-sel .gp-chip.on{color:#fff;border-color:var(--neon-blue);background:rgba(0,242,255,.18)}#ch-sel .gp-chip .tbd{position:static;margin-left:4px}#ch-sel .gp-acts{display:flex;gap:6px;flex-wrap:wrap;width:100%}#ch-sel select{flex:1;min-width:0;background:#0a0a1a;color:#fff;border:1px solid var(--neon-blue);border-radius:6px;padding:4px}
 #ch-msgs{flex:1;overflow-y:auto;padding:6px 8px;text-align:left}.msg{margin:4px 0;word-break:break-all}.msg b{color:var(--neon-blue)}.msg.me b{color:var(--neon-gold)}.msg small{color:#8a93a6;margin-left:6px;font-size:.72rem;white-space:nowrap}.msg.day{display:flex;align-items:center;gap:8px;color:#8a93a6;font-size:.75rem;margin:10px 0 6px}.msg.day::before,.msg.day::after{content:"";flex:1;border-top:1px solid #334}
 #ch-new{display:none;flex:none;padding:6px;text-align:center;background:#ff3366;color:#fff;cursor:pointer;font-size:.82rem;font-weight:bold}
 #chat-panel .ch-in{display:flex;gap:4px;padding:6px}#chat-panel .ch-in input{flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid var(--neon-blue);background:#0a0a1a;color:#fff;font-family:inherit}
@@ -3524,7 +3530,7 @@ const online = window.online = {
     readMirror() { try { return JSON.parse(localStorage.getItem(MIRROR) || 'null'); } catch (e) { return null; } },
     writeMirror() {
         const uid = this.user ? this.user.uid : this.offlineUid; if (!uid || !this.profile) return;
-        const keys = ['bestScore', 'totalDM', 'spentDM', 'pkWins', 'pkLosses', 'bestClearMs', 'clearAt', 'clearKey', 'tutorialDone', 'bsDay', 'bsItem', 'shipUse', 'topShip', 'clearShip', 'totalGalaxy', 'spentGalaxy', 'galaxy', 'cl', 'cClearMs', 'cClearKey', 'cClearShip', 'cClearMates', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap(n => ['s' + n + 'Ms', 's' + n + 'Key', 's' + n + 'Ship', 'c' + n + 'Ms', 'c' + n + 'Key', 'c' + n + 'Ship', 'c' + n + 'Mates'])], pr = {}; keys.forEach(k => { if (this.profile[k] !== undefined) pr[k] = this.profile[k]; });
+        const keys = ['bestScore', 'totalDM', 'spentDM', 'pkWins', 'pkLosses', 'bestClearMs', 'clearAt', 'clearKey', 'tutorialDone', 'bsDay', 'bsItem', 'shipUse', 'topShip', 'clearShip', 'totalGalaxy', 'spentGalaxy', 'totalTwin', 'spentTwin', 'galaxy', 'cl', 'cClearMs', 'cClearKey', 'cClearShip', 'cClearMates', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap(n => ['s' + n + 'Ms', 's' + n + 'Key', 's' + n + 'Ship', 'c' + n + 'Ms', 'c' + n + 'Key', 'c' + n + 'Ship', 'c' + n + 'Mates'])], pr = {}; keys.forEach(k => { if (this.profile[k] !== undefined) pr[k] = this.profile[k]; });
         let sv = null; try { sv = JSON.parse(localStorage.getItem(SAVEKEY) || 'null'); } catch (e) {}
         try { localStorage.setItem(MIRROR, JSON.stringify({ uid, username: this.profile.username, name: this.profile.name, profile: pr, save: sv, dirty: !!(this.offline || this._dirty), updatedAt: Date.now() })); } catch (e) {}
     },
@@ -3663,7 +3669,7 @@ const online = window.online = {
         const row = (k, v) => `<div class="rrow"><span>${k}</span><b>${v}</b></div>`;
         const uses = SHIPS.filter(x => use[x.id]).sort((a, b) => use[b.id] - use[a.id]).map(x => `${x.name} ${use[x.id]} 次`).join('、') || '尚無出擊紀錄';
         return `<img src="${shipImg(top.id)}" style="height:90px;object-fit:contain;filter:drop-shadow(0 0 8px ${top.c})" onerror="this.style.display='none'"><p style="margin:2px 0 8px;color:${top.c}">最常使用：${top.name}</p>
-            <div class="res-rows">${row('歷史最高分', p.bestScore || 0)}${row('累積暗物質', (p.totalDM || 0) + ' DM')}${row('已花費暗物質', (p.spentDM || 0) + ' DM')}${row('累積銀河幣', p.totalGalaxy || 0)}${row('已花費銀河幣', p.spentGalaxy || 0)}
+            <div class="res-rows">${row('歷史最高分', p.bestScore || 0)}${row('累積暗物質', (p.totalDM || 0) + ' DM')}${row('已花費暗物質', (p.spentDM || 0) + ' DM')}${row('累積銀河幣', p.totalGalaxy || 0)}${row('已花費銀河幣', p.spentGalaxy || 0)}${row('累積雙星幣', p.totalTwin || 0)}${row('已花費雙星幣', p.spentTwin || 0)}
             ${row('全關卡破關時間', p.bestClearMs !== undefined ? fmtTime(p.bestClearMs) : '尚未破關')}${row('多人闖關全關時間', p.cClearMs !== undefined ? fmtTime(p.cClearMs) : '尚未破關')}${row('PK 戰績', `${p.pkWins || 0} 勝 ${p.pkLosses || 0} 敗`)}${row('出擊次數', total)}</div>
             <p class="muted" style="margin:8px 0">${uses}</p>`;
     },
@@ -3693,8 +3699,8 @@ const online = window.online = {
     renderRankHome() {   // 排行榜首頁：兩大類功能磚
         const T = (a, b, h, sm, ico, onclick) => `<div class="tile w2" style="--a:${a};--b:${b}" onclick="${onclick}"><h4>${h}</h4><small>${sm}</small><span class="ico">${ico}</span></div>`;
         ui(`<div class="menu-overlay" style="width:min(94vw,580px)"><h2 class="shop-title">線上排行榜</h2>
-            <p class="muted" style="line-height:1.6;text-align:left">・<b>成就排行榜</b>：累積與花費的暗物質、銀河幣，以及 PK 勝場。<br>・<b>破關排行榜</b>：破關分數、單人／多人總破關時間，以及第 1～18 關的各關卡破關時間（第 10～18 關是多人闖關，會列出一起破關的隊員）。</p>
-            <div class="tiles" style="grid-template-columns:repeat(2,1fr)">${T('#f7971e', '#ffd200', '成就排行榜', '暗物質・銀河幣・PK 勝場', '★', "online.renderRank('totalDM')")}${T('#00b09b', '#96c93d', '破關排行榜', '分數・總時間・各關卡', '⚔', "online.renderRank('bestScore')")}</div>${BACK}</div>`);
+            <p class="muted" style="line-height:1.6;text-align:left">・<b>成就排行榜</b>：累積與花費的暗物質、銀河幣、雙星幣，以及 PK 勝場。<br>・<b>破關排行榜</b>：破關分數、單人／多人總破關時間，以及第 1～18 關的各關卡破關時間（第 10～18 關是多人闖關，會列出一起破關的隊員）。</p>
+            <div class="tiles" style="grid-template-columns:repeat(2,1fr)">${T('#f7971e', '#ffd200', '成就排行榜', '暗物質・銀河幣・雙星幣・PK 勝場', '★', "online.renderRank('totalDM')")}${T('#00b09b', '#96c93d', '破關排行榜', '分數・總時間・各關卡', '⚔', "online.renderRank('bestScore')")}</div>${BACK}</div>`);
     },
     async renderRank(tab, st) {
         const ach = RANK_ACH.some(t => t[0] === tab); st = st || this.rankStage || 1; this.rankStage = st;
@@ -4003,10 +4009,13 @@ const online = window.online = {
             $('ch-friend').onchange = e => this.chatSel(e.target.value); this.subChat({ k: 'dm', peer: cur });
         } else {
             const cur = (c.th && c.th.k === 'group' && this.groups.some(g => g.id === c.th.id)) ? c.th.id : (this.groups[0] && this.groups[0].id);
-            sel.innerHTML = `${this.groups.length ? `<select id="ch-group">${this.groups.map(g => `<option value="${g.id}" ${g.id === cur ? 'selected' : ''}>${esc(g.name)}（${(g.members || []).length}人）${(this.unr || {})['group:' + g.id] ? '（' + Math.min(99, this.unr['group:' + g.id]) + '）' : ''}</option>`).join('')}</select>` : '<span class="muted">還沒有群組</span>'}${cur ? '<button class="sm" id="ch-mg">👥 成員／管理</button>' : ''}<button class="sm" id="ch-newgrp">＋建立群組</button>`;
-            if ($('ch-group')) $('ch-group').onchange = e => { this.groupBack(true); this.subChat({ k: 'group', id: e.target.value }); };
-            if ($('ch-mg')) $('ch-mg').onclick = () => this.groupManage(cur);
+            const chips = this.groups.map(g => { const u = (this.unr || {})['group:' + g.id] | 0; return `<button class="gp-chip ${g.id === cur ? 'on' : ''}" data-g="${g.id}" title="${esc(g.name)}（${(g.members || []).length}人）">${g.owner === this.user.uid ? '👑 ' : ''}${esc(g.name)}<small>${(g.members || []).length}</small>${u ? `<i class="tbd">${u > 99 ? '99+' : u}</i>` : ''}</button>`; }).join('');
+            sel.innerHTML = `${this.groups.length ? `<div class="gp-chips">${chips}</div>` : '<span class="muted">還沒有群組</span>'}<div class="gp-acts">${cur ? '<button class="sm" id="ch-mg">👥 成員／管理</button>' : ''}${this.groups.length > 1 ? `<button class="sm" id="ch-allgrp">📋 全部群組（${this.groups.length}）</button>` : ''}<button class="sm" id="ch-newgrp">＋建立群組</button></div>`;
+            sel.querySelectorAll('.gp-chip').forEach(b => { b.onclick = () => { this.groupBack(true); this.subChat({ k: 'group', id: b.dataset.g }); this.chatSel(); this.renderMsgs(); }; });   // 一鍵切換群組（切換後整列重畫，「成員／管理」永遠對應目前選中的群組）
+            if ($('ch-mg')) $('ch-mg').onclick = () => this.groupManage(this.chat.th && this.chat.th.k === 'group' ? this.chat.th.id : cur);
+            if ($('ch-allgrp')) $('ch-allgrp').onclick = () => this.groupList();
             $('ch-newgrp').onclick = () => this.groupForm(); this.subChat(cur ? { k: 'group', id: cur } : null);
+            const on = sel.querySelector('.gp-chip.on'); if (on && on.scrollIntoView) { try { on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {} }
         }
     },
     GROUP_MAX: 20,
@@ -4025,6 +4034,15 @@ const online = window.online = {
             try { const r = await db.collection('groups').add({ name, owner: this.user.uid, members: [this.user.uid, ...sel.map(x => x.value)], memberNames: names, ts: Date.now() }); this.chat.th = { k: 'group', id: r.id }; this.chat.key = ''; this.chat.tab = 'group'; this._grpNew = r.id; toast(sel.length ? `群組「${name}」已建立，已拉進 ${sel.length} 位好友` : `群組「${name}」已建立，可按「⚙ 管理」拉進好友`); this.groupBack(true); this.chatSel(); }
             catch (e) { if (btn) btn.disabled = false; toast(errMsg(e)); }
         };
+    },
+    groupList() {   // 全部群組一覽：每個群組一列（名稱、人數、群主、未讀），可直接開啟聊天、進入管理或退出
+        const box = $('ch-msgs'); if (!box) return; const me = this.user.uid;
+        const rows = this.groups.map(g => { const u = (this.unr || {})['group:' + g.id] | 0, own = g.owner === me, on = this.chat.th && this.chat.th.k === 'group' && this.chat.th.id === g.id;
+            return `<div style="border:1px solid ${on ? 'var(--neon-blue)' : '#334'};border-radius:8px;padding:6px 8px;margin:6px 0"><div style="display:flex;justify-content:space-between;gap:6px;align-items:center"><b>${own ? '👑 ' : ''}${esc(g.name)}</b>${u ? `<i class="tbd" style="position:static">${u > 99 ? '99+' : u}</i>` : ''}</div><div class="muted" style="margin:2px 0 6px">${(g.members || []).length}／${this.GROUP_MAX} 人　群主：${esc(((g.memberNames || {})[g.owner]) || '—')}</div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="sm gl-open" data-g="${g.id}">開啟聊天</button><button class="sm gl-mg" data-g="${g.id}">成員／管理</button></div></div>`; }).join('');
+        box.innerHTML = `<div style="padding:6px"><input type="hidden" id="gp-name"><b>全部群組（${this.groups.length}）</b>${rows || '<p class="muted">還沒有群組</p>'}<div style="margin-top:8px"><button class="sm" id="gl-back">返回</button> <button class="sm" id="gl-new">＋建立群組</button></div></div>`;
+        box.querySelectorAll('.gl-open').forEach(b => { b.onclick = () => { this.groupBack(true); this.subChat({ k: 'group', id: b.dataset.g }); this.chatSel(); this.renderMsgs(); }; });
+        box.querySelectorAll('.gl-mg').forEach(b => { b.onclick = () => { this.subChat({ k: 'group', id: b.dataset.g }); this.chatSel(); this.groupManage(b.dataset.g); }; });
+        $('gl-back').onclick = () => this.groupBack(); $('gl-new').onclick = () => this.groupForm();
     },
     groupBack(quiet) {   // 關掉建立／管理畫面，回到訊息列表
         const box = $('ch-msgs'); if (box && $('gp-name')) box.innerHTML = ''; this.chat.rKey = null; if (!quiet) this.renderMsgs();
@@ -4715,7 +4733,7 @@ wrap('renderShop', function (o) { o.call(this); const p = this.uiLayer.querySele
 wrap('draw', function (o) { o.call(this); if (this.pkMode && this.gameState === 'PLAYING' && online.pk) online.drawGhost(this.ctx); });
 wrap('save', function (o) { if (this._pkFleet && this._realFleet) { const f = this.fleet, mg = this.magnetLvl, sl = this.maxSlots; this.fleet = this._realFleet; if (this._realMg !== undefined && this._realMg !== null) { this.magnetLvl = this._realMg; this.maxSlots = this._realSl; } try { o.call(this); } finally { this.fleet = f; this.magnetLvl = mg; this.maxSlots = sl; } } else o.call(this); online.queuePush(); });   // PK 期間存檔一律存真實進度，不會把 PK 用的 3 級數值存進去
 wrap('dropDarkMatter', function (o, ...a) { const b = this.darkMatter; o.apply(this, a); const d = this.darkMatter - b; if (d > 0) online.stat('totalDM', d); });
-['buyItem', 'upgrade'].forEach(n => wrap(n, function (o, ...a) { const b = this.darkMatter, g0 = this.galaxy; o.apply(this, a); const d = b - this.darkMatter; if (d > 0) online.stat('spentDM', d); const gd = g0 - this.galaxy; if (gd > 0) online.stat('spentGalaxy', gd); }));
+['buyItem', 'upgrade'].forEach(n => wrap(n, function (o, ...a) { const b = this.darkMatter, g0 = this.galaxy, t0 = this.twinCoins | 0; o.apply(this, a); const d = b - this.darkMatter; if (d > 0) online.stat('spentDM', d); const gd = g0 - this.galaxy; if (gd > 0) online.stat('spentGalaxy', gd); const td = t0 - (this.twinCoins | 0); if (td > 0) online.stat('spentTwin', td); }));
 wrap('startNewGame', function (o) { o.call(this); this.runDM = 0; this.runClock = 0; this.runStart = this.currentStage; this.runStageClears = {}; this.runClearLog = {}; this.stageStart = 0; this.stageStartFor = this.currentStage; this.runSeq = (this.runSeq || 0) + 1; });
 wrap('startNewGame', function (o) { if (!this.pkMode && FORCE_UPDATE.gate()) return; o.call(this); });   // 不是最新版：不能開始出擊
 wrap('setState', function (o, state) { if (online._away && state !== 'INIT') online.comeBack(); if (state === 'LOBBY' && LITE.lv !== LITE.pref) this.setQuality(LITE.pref, false); if (!['INIT', 'PLAYING', 'TRANSITION', 'GAMEOVER', 'VICTORY'].includes(state)) FORCE_UPDATE.gate(); return o.call(this, state); });   // 不是最新版：離開結算、進入大廳或任何選單時，立刻跳出更新視窗
@@ -5673,7 +5691,7 @@ const coop = {
         else {
             try { if (mine) online.recordCoop(res, mine); } catch (e) {}
             try { if (mine) (res.rows || []).forEach(r => { if (r.uid !== this.me()) online.bondAward(r.uid, 'team', 'c' + res.mid); }); } catch (e) {}   // 和好友組隊闖關：羈絆值
-            try { if (mine && localStorage.getItem('coopPaid') !== String(res.mid)) { localStorage.setItem('coopPaid', String(res.mid)); if (res.twin) G.twinCoins = (G.twinCoins | 0) + (mine.coins | 0); else { G.galaxy += mine.coins; online.stat('totalGalaxy', mine.coins); } G.save(); } } catch (e) {}
+            try { if (mine && localStorage.getItem('coopPaid') !== String(res.mid)) { localStorage.setItem('coopPaid', String(res.mid)); if (res.twin) { G.twinCoins = (G.twinCoins | 0) + (mine.coins | 0); if (mine.coins > 0) online.stat('totalTwin', mine.coins | 0); } else { G.galaxy += mine.coins; online.stat('totalGalaxy', mine.coins); } G.save(); } } catch (e) {}
         }
         this.res = res; try { this.pauseMatch(); } catch (e) {} try { G.setState(res.win ? 'VICTORY' : 'GAMEOVER'); } catch (e) { console.warn(e); try { G.gameState = res.win ? 'VICTORY' : 'GAMEOVER'; this.renderResult(!!res.win); } catch (e2) {} }
     },
@@ -5705,7 +5723,7 @@ const coop = {
         this.rtcStop();
     },
     cleanupMatch() {
-        const was = G.coopMode; this.pauseMatch(); G.coopMode = false; G.coopHost = false; G._silent = false;
+        const was = G.coopMode; this.pauseMatch(); G.texts.pool.forEach(t => { t.active = false; }); G.coopMode = false; G.coopHost = false; G._silent = false;
         if (was && G._keepSlots) { G.maxSlots = G._keepSlots; G._keepSlots = 0; }
         const h = $('coop-hud'); if (h) h.remove(); const cc = $('coop-casts'); if (cc) cc.remove(); this.cast = null; const el = document.querySelector('.hud-dm'); if (el && el.firstChild) el.firstChild.nodeValue = '暗物質: ';
         if (was) { G.enemies = []; G.boss = null; G.idiomBlocks = []; G.charItems = []; G.allies = []; G.bullets.pool.forEach(b => { b.active = false; }); const bb = document.getElementById('boss-bar'); if (bb) bb.style.display = 'none'; G.applyUpgrades(); }
@@ -5990,7 +6008,7 @@ const lcoop = window.lcoop = {
     payout(res) {
         res.rows.forEach(r => {
             const i = (+String(r.uid).slice(1)) - 1, pl = this.pl && this.pl[i]; if (!pl) return; pl.coins = r.coins; pl.up = null;
-            if (pl.kind === 'main') { G._lcPay = true; try { if (res.twin) G.twinCoins = (G.twinCoins | 0) + (r.coins | 0); else { G.galaxy += r.coins; online.stat('totalGalaxy', r.coins); } online.recordCoop(res, r); G.save(); } finally { G._lcPay = false; } pl.up = 'ok'; }   // 目前登入的帳號：沿用原本的存檔與同步流程
+            if (pl.kind === 'main') { G._lcPay = true; try { if (res.twin) { G.twinCoins = (G.twinCoins | 0) + (r.coins | 0); if (r.coins > 0) online.stat('totalTwin', r.coins | 0); } else { G.galaxy += r.coins; online.stat('totalGalaxy', r.coins); } online.recordCoop(res, r); G.save(); } finally { G._lcPay = false; } pl.up = 'ok'; }   // 目前登入的帳號：沿用原本的存檔與同步流程
             else if (pl.kind === 'acct') { pl.res = res; pl.row = r; pl._paid = false; pl._busy = false; this.upload(pl); }
         });
     },
@@ -6002,7 +6020,7 @@ const lcoop = window.lcoop = {
                 let want = 0;
                 await d.runTransaction(async tx => {
                     const sn = await tx.get(ref), prof = sn.exists ? sn.data() : {}, sv = Object.assign({}, prof.save || {});
-                    if (pl.res && pl.res.twin) { want = Math.max(0, (sv.tc | 0)) + coins; sv.tc = want; tx.set(ref, Object.assign({ save: sv, updatedAt: Date.now() }, twinPatch(prof, pl.res)), { merge: true }); }   // 雙星挑戰：寫雙星幣與雙星關卡進度
+                    if (pl.res && pl.res.twin) { want = Math.max(0, (sv.tc | 0)) + coins; sv.tc = want; tx.set(ref, Object.assign({ save: sv, totalTwin: (prof.totalTwin || 0) + coins, updatedAt: Date.now() }, twinPatch(prof, pl.res)), { merge: true }); }   // 雙星挑戰：寫雙星幣與雙星關卡進度
                     else { const g = Math.max(0, (sv.g | 0) || 0) + coins; sv.g = g; want = g; const patch = pl.res ? coopPatch(prof, pl.res, pl.row || {}) : {}; tx.set(ref, Object.assign({ save: sv, galaxy: g, totalGalaxy: (prof.totalGalaxy || 0) + coins, updatedAt: Date.now() }, patch), { merge: true }); }
                 });
                 pl._paid = true; pl._want = want;
@@ -6101,6 +6119,7 @@ wrap('save', function (o) { if (this.coopLocal && !this._lcPay) return; o.call(t
 wrap('setState', function (o, state) { if (this.gameState === 'COOP' && state === 'LOBBY') { lcoop.dispose(); lcoop.twin = false; this.twinMode = false; setAffix(false); } return o.call(this, state); });   // 離開同機大廳：登出各玩家額外登入的帳號
 wrap('setState', function (o, state) {   // 離開戰鬥與結算畫面（回大廳、登入、登出…不管是按鈕、按鍵還是被登出）：一律收掉右上角的貢獻度條並結束多人狀態，避免殘留在其他畫面
     if (!['PLAYING', 'TRANSITION', 'GAMEOVER', 'VICTORY'].includes(state)) { if (this.coopMode) coop.cleanupMatch(); const h = document.getElementById('coop-hud'); if (h) h.remove(); }
+    if (state !== 'PLAYING' && state !== 'TRANSITION') this.texts.pool.forEach(t => { t.active = false; });   // 結算／離開戰鬥後遊戲不再更新浮動文字，不清掉就會一直停在畫面上
     return o.call(this, state);
 });
 wrap('renderIdiomSlots', function (o) { o.call(this); if (this.coopLocal) lcoop.paintSel(); });
