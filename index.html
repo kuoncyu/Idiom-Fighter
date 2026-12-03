@@ -443,10 +443,18 @@ document.addEventListener('keydown', e => { const t = e.target; if (t && (t.tagN
 // ===== 等比例縮放：遊戲以「虛擬世界」(寬 ≥ 540、高 900 為基準) 運作，畫布再等比例放大到實際螢幕 =====
 // ★ 版本號格式：日期＋英文字母，如 20261116a 是當天第一版、20261116b 是第二版（較新）。
 // ★ 不要手動修改！請在專案資料夾執行  node release.js  ，它會自動產生新版本號、同步 sw.js、並更新 version.json（檔案清單與雜湊值）。
-const APP_VERSION = '20261130a', APP_AUTHOR = '郭柏宏';
+const APP_VERSION = '20261203d', APP_AUTHOR = '郭柏宏';
 // 版本更新紀錄（大廳「版本更新紀錄」磚會顯示）。★每次發佈新版本：在最上面加一筆 { v: '版本號', items: [重點條列] }；只顯示最近 5 筆，更舊的會自動被擠掉（CHANGE_KEEP）
 const CHANGE_KEEP = 5;
 const CHANGELOG = [
+    { v: '20261203a', items: [
+        '修正助力號打成語字塊時不會累積助力能量（進度條不動）的問題；現在擊中字塊也算 1 點能量。',
+        '修正雙星對戰結束後再開單人、PK 或一般多人闖關時，關卡背景偶爾變成第 19～27 關圖片的問題。',
+    ] },
+    { v: '20261203d', items: [
+        '修正助力號進度條「有時候無法累積」：增益 20 秒期間原本完全不累積、能量條也被藏起來；現在增益期間會繼續累積下一輪能量並一直顯示進度條（增益結束後再擊中一次就會啟動下一輪）。',
+        '修正雙星對戰結束後，再開單人（1～9 關）或多人闖關（10～18 關）時，有時背景會變成 19～27 關的圖：舊房間的更新不會再把雙星狀態寫回來，離開多人闖關畫面時也一律清掉雙星旗標。',
+    ] },
     { v: '20261130a', items: [
         '群組聊天改成一排「群組標籤」，一鍵切換多個群組（顯示人數、未讀數、👑 標示自己是群主），另有「全部群組」一覽可直接開啟聊天或進入管理；並修正切換群組後按「成員／管理」會開到原本那個群組的問題。',
         '修正多人闖關倒下後，「XX 已倒下」的文字在結算、回大廳、改玩其他遊戲時一直停在畫面上不消失。',
@@ -1334,7 +1342,7 @@ class Game {
         this.gameState = state; this.paused = false; this.endCast(); if (state !== 'PLAYING') this.save();
         { const iu = document.getElementById('idiom-ui'); if (iu) iu.style.zIndex = (state === 'GAMEOVER' || state === 'VICTORY') ? '5' : ''; }   // 結算彈窗在上，成語能量槽在後
         document.getElementById('buff-bar').innerHTML = ''; this._buffHtml = ''; this.allies = []; this.allyTimer = 0; this.dmgTexts = [];
-        if (state === 'PLAYING') { if (!this.coopMode) this.bestStage = Math.max(this.bestStage, this.currentStage); music.play(this.coopMode ? this.currentStage + (this.twinMode ? 18 : 9) : this.currentStage); { const o = this.twinMode ? 18 : 0; loadBg(this.currentStage + o); loadBg(this.currentStage + 1 + o); } } else if (state === 'GAMEOVER' || state === 'VICTORY') music.playEnd(); else if (state !== 'INIT') music.toLobby();
+        if (state === 'PLAYING') { if (!this.coopMode) this.bestStage = Math.max(this.bestStage, this.currentStage); music.play(this.coopMode ? this.currentStage + (this.twinMode ? 18 : 9) : this.currentStage); { const o = (this.coopMode && this.twinMode) ? 18 : 0; loadBg(this.currentStage + o); loadBg(this.currentStage + 1 + o); } } else if (state === 'GAMEOVER' || state === 'VICTORY') music.playEnd(); else if (state !== 'INIT') music.toLobby();
         this.uiLayer.innerHTML = '';
         if (state === 'LOBBY') {
             document.getElementById('hud').style.display = 'none'; 
@@ -2013,7 +2021,8 @@ class Game {
     }
 
     aidAdd(S) {   // 助力號：每次擊中敵方累積 1 點能量，滿了就給 S 一個 20 秒增益
-        if (S.aidBuff && S.aidBuff.t > 0) return; S.aidE = (S.aidE | 0) + 1;
+        if (S.aidBuff && S.aidBuff.t > 0) { S.aidE = Math.min(AID_NEED - 1, (S.aidE | 0) + 1); return; }   // 增益期間照樣累積下一輪能量（上限 299，增益結束後再擊中一次就會啟動），進度條不再卡住不動
+        S.aidE = (S.aidE | 0) + 1;
         if (S.aidE >= AID_NEED) { S.aidE = 0; const bonus = Math.round(S.maxHp * AID_HP); S.aidBuff = { t: AID_TIME, bonus, moved: false }; S.maxHp += bonus; S.hp = Math.min(S.maxHp, S.hp + bonus); if (S === this || S.player) this.showFloatText('助力啟動！20 秒', S.player.pos.x, S.player.pos.y - 60, '#7dffb0'); }
     }
     aidEnd(S) { if (S.aidBuff) { S.maxHp -= S.aidBuff.bonus || 0; S.hp = Math.min(S.hp, S.maxHp); S.aidBuff = null; } }
@@ -2022,7 +2031,7 @@ class Game {
         const P = this.player; if (!(P.pos.y > 0)) return; const on = this.aidBuff && this.aidBuff.t > 0;
         ctx.save();
         if (on) { const k = 0.6 + 0.4 * Math.sin(performance.now() / 160); ctx.strokeStyle = `rgba(125,255,176,${k})`; ctx.lineWidth = 3; ctx.shadowColor = '#7dffb0'; ctx.shadowBlur = 16; ctx.beginPath(); ctx.arc(P.pos.x, P.pos.y, 44, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = '#7dffb0'; ctx.font = 'bold 13px ' + KAI_FONT; ctx.textAlign = 'center'; ctx.fillText(`增益 ${Math.ceil(this.aidBuff.t)}s`, P.pos.x, P.pos.y - 52); }
-        else if (this.shipId === 'aid') { const f = Math.min(1, (this.aidE | 0) / AID_NEED); ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(P.pos.x - 26, P.pos.y + 36, 52, 5); ctx.fillStyle = '#7dffb0'; ctx.fillRect(P.pos.x - 26, P.pos.y + 36, 52 * f, 5); }
+        if (this.shipId === 'aid') { const f = Math.min(1, (this.aidE | 0) / AID_NEED); ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(P.pos.x - 26, P.pos.y + 36, 52, 5); ctx.fillStyle = '#7dffb0'; ctx.fillRect(P.pos.x - 26, P.pos.y + 36, 52 * f, 5); }
         ctx.restore();
     }
     equip(id) { if (this.fleet[id] && this.fleet[id].own) { this.shipId = id; this.applyUpgrades(); this.save(); this.renderLobby(); } }
@@ -2660,6 +2669,7 @@ class Game {
                         const d = bdist(b, m.pos.x, m.pos.y), R = bigHitR(b, m.radius);
                         if (b.active && d < R) {
                             m.hp -= b.damage * bigMul(b, d, R); b.active = false; sfx.playHit(); if (b.big) sk = { x: b.pos.x, y: b.pos.y, mul: bigMul(b, d, R), skip: null };
+                            if (b.sid === 'aid' && !this.coopMode && !this.pkMode) this.aidAdd(this);   // 助力號：擊中成語字塊也累積能量
                             if(m.hp<=0) {
                                 this.blockBreak(m);
                                 sfx.playExplosion(); this.idiomBlocks.splice(i, 1);
@@ -2875,7 +2885,7 @@ class Game {
         const ctx = this.ctx; ctx.setTransform(WORLD.k, 0, 0, WORLD.k, 0, 0);
         ctx.fillStyle = "#050510"; ctx.fillRect(0, 0, WORLD.w, WORLD.h);
         if (this.isMenu()) { this.drawDemo(ctx); return; }
-        const bg = (this.twinMode && BG[this.currentStage + 18]) || BG[this.currentStage];
+        const bg = (this.coopMode && this.twinMode && BG[this.currentStage + 18]) || BG[this.currentStage];   // 雙星背景只在多人闖關中使用；非多人時即使 twinMode 殘留也一律用 1～9 關背景
         if (bg && this.gameState !== 'LOBBY') {
             const W = WORLD.w, H = WORLD.h, h = Math.ceil(bg.height * W / bg.width);
             const off = (this.bgClock * 1000 / (this.gameState === 'TRANSITION' && this.transitionTimer > 1.0 ? 5 : 18)) % h;
@@ -4867,7 +4877,7 @@ const coop = {
         r.unsub = online.roomRef(code).onSnapshot(s => {
             if (this.room !== r) return;
             if (!s.exists) { if (!r.closing) toast('房間已關閉'); this.leaveRoom(false); return; }
-            const d = r.data = s.data(), mine = (d.members || {})[this.me()]; G.twinMode = !!d.twin; setAffix(!!d.twin);
+            const d = r.data = s.data(), mine = (d.members || {})[this.me()]; if (G.gameState === 'COOP' || G.coopMode) { G.twinMode = !!d.twin; setAffix(!!d.twin); }   // 只有人在房間大廳／這個房間的戰鬥中才跟著房間旗標；已經去玩單人、PK 等其他模式時，舊房間的快照不能再把雙星狀態寫回來
             if (role === 'guest' && !mine && d.state === 'lobby') { toast('你已離開房間'); this.leaveRoom(false); return; }
             if (d.state === 'playing' && !r.started) this.begin(d);
             else if (d.state === 'ended' && r.started && !this.ended && d.result) this.finish(d.result);
@@ -5246,7 +5256,7 @@ const coop = {
             });
             g.idiomBlocks.forEach((m, i) => {
                 const d = bdist(b, m.pos.x, m.pos.y), R = bigHitR(b, m.radius);
-                if (b.active && d < R) { m.hp -= b.damage * bigMul(b, d, R); b.active = false; sfx.playHit(); if (b.big) sk = { x: b.pos.x, y: b.pos.y, mul: bigMul(b, d, R), skip: null }; if (m.hp <= 0) { g.blockBreak(m); sfx.playExplosion(); g.idiomBlocks.splice(i, 1); } }
+                if (b.active && d < R) { m.hp -= b.damage * bigMul(b, d, R); b.active = false; sfx.playHit(); if (b.big) sk = { x: b.pos.x, y: b.pos.y, mul: bigMul(b, d, R), skip: null }; if (b.sid === 'aid') { const PO = this.P[b.owner || this.cur]; if (PO) g.aidAdd(PO.host ? g : PO.s); } if (m.hp <= 0) { g.blockBreak(m); sfx.playExplosion(); g.idiomBlocks.splice(i, 1); } }
             });
             if (sk) g.blazeShock(b, sk);
         });
@@ -6116,7 +6126,9 @@ Object.assign(coop, {
     };
 }
 wrap('save', function (o) { if (this.coopLocal && !this._lcPay) return; o.call(this); });   // 同機模式戰鬥中：不寫任何存檔
-wrap('setState', function (o, state) { if (this.gameState === 'COOP' && state === 'LOBBY') { lcoop.dispose(); lcoop.twin = false; this.twinMode = false; setAffix(false); } return o.call(this, state); });   // 離開同機大廳：登出各玩家額外登入的帳號
+wrap('setState', function (o, state) { if (state === 'PLAYING' && !this.coopMode && this.twinMode) { this.twinMode = false; setAffix(false); }
+    if (!['COOP', 'PLAYING', 'TRANSITION', 'GAMEOVER', 'VICTORY'].includes(state) && this.twinMode) { this.twinMode = false; setAffix(false); }   // 離開多人闖關相關畫面（回大廳、去玩 PK 等）一律清掉雙星旗標   // 開始單人／PK 等非多人闖關時，清掉上一場雙星對戰殘留的狀態（背景、詞綴、雙星幣）
+    if (this.gameState === 'COOP' && state === 'LOBBY') { lcoop.dispose(); lcoop.twin = false; this.twinMode = false; setAffix(false); } return o.call(this, state); });   // 離開同機大廳：登出各玩家額外登入的帳號
 wrap('setState', function (o, state) {   // 離開戰鬥與結算畫面（回大廳、登入、登出…不管是按鈕、按鍵還是被登出）：一律收掉右上角的貢獻度條並結束多人狀態，避免殘留在其他畫面
     if (!['PLAYING', 'TRANSITION', 'GAMEOVER', 'VICTORY'].includes(state)) { if (this.coopMode) coop.cleanupMatch(); const h = document.getElementById('coop-hud'); if (h) h.remove(); }
     if (state !== 'PLAYING' && state !== 'TRANSITION') this.texts.pool.forEach(t => { t.active = false; });   // 結算／離開戰鬥後遊戲不再更新浮動文字，不清掉就會一直停在畫面上
