@@ -443,17 +443,30 @@ document.addEventListener('keydown', e => { const t = e.target; if (t && (t.tagN
 // ===== 等比例縮放：遊戲以「虛擬世界」(寬 ≥ 540、高 900 為基準) 運作，畫布再等比例放大到實際螢幕 =====
 // ★ 版本號格式：日期＋英文字母，如 20261116a 是當天第一版、20261116b 是第二版（較新）。
 // ★ 不要手動修改！請在專案資料夾執行  node release.js  ，它會自動產生新版本號、同步 sw.js、並更新 version.json（檔案清單與雜湊值）。
-const APP_VERSION = '20261203d', APP_AUTHOR = '郭柏宏';
+const APP_VERSION = '20261204d', APP_AUTHOR = '郭柏宏';
 // 版本更新紀錄（大廳「版本更新紀錄」磚會顯示）。★每次發佈新版本：在最上面加一筆 { v: '版本號', items: [重點條列] }；只顯示最近 5 筆，更舊的會自動被擠掉（CHANGE_KEEP）
 const CHANGE_KEEP = 5;
 const CHANGELOG = [
-    { v: '20261203a', items: [
-        '修正助力號打成語字塊時不會累積助力能量（進度條不動）的問題；現在擊中字塊也算 1 點能量。',
-        '修正雙星對戰結束後再開單人、PK 或一般多人闖關時，關卡背景偶爾變成第 19～27 關圖片的問題。',
+    { v: '20261204d', items: [
+        '成就徽章加入 13 枚專屬圖樣，徽章頁、個人戰績與好友資料頁都會顯示。',
+    ] },
+    { v: '20261204c', items: [
+        '徽章加成大幅調降並加上總上限（攻擊力 +10%、爆擊率 +4%、血量上限 +10%、移動速度 +6%），就算裝載多枚同類徽章也不會超過，避免打亂遊戲平衡。',
+        '版本更新紀錄改為「新版在上、舊版在下」，一次更新多個版本也會依序排列。',
+    ] },
+    { v: '20261204b', items: [
+        '新增「成就徽章」系統：主選單 → 成就徽章。共 13 枚徽章，每枚對應一項累計成就（成語使用次數、擊毀敵機、擊敗 Boss、PK 場數與勝場、暗物質／銀河幣／雙星幣的獲得與花費、多人闖關與雙星通關、出擊次數），每枚分 Ⅰ～Ⅳ 階。',
+        '最多裝載 3 枚徽章，裝載後依階數提升攻擊力、爆擊率、血量上限或移動速度（單人與多人闖關有效；PK 對戰不套用，維持公平）。',
+        '點聊天室裡的玩家名字、好友名單或在線名單，就能看到對方裝載的徽章，點徽章可查看能力與各階門檻。',
+        '注意：成語次數、擊毀數、Boss 數、通關次數是從本版開始累計，之前的紀錄無法補算；其他項目（暗物質、銀河幣、雙星幣、PK、出擊次數）沿用原本的紀錄。',
     ] },
     { v: '20261203d', items: [
         '修正助力號進度條「有時候無法累積」：增益 20 秒期間原本完全不累積、能量條也被藏起來；現在增益期間會繼續累積下一輪能量並一直顯示進度條（增益結束後再擊中一次就會啟動下一輪）。',
         '修正雙星對戰結束後，再開單人（1～9 關）或多人闖關（10～18 關）時，有時背景會變成 19～27 關的圖：舊房間的更新不會再把雙星狀態寫回來，離開多人闖關畫面時也一律清掉雙星旗標。',
+    ] },
+    { v: '20261203a', items: [
+        '修正助力號打成語字塊時不會累積助力能量（進度條不動）的問題；現在擊中字塊也算 1 點能量。',
+        '修正雙星對戰結束後再開單人、PK 或一般多人闖關時，關卡背景偶爾變成第 19～27 關圖片的問題。',
     ] },
     { v: '20261130a', items: [
         '群組聊天改成一排「群組標籤」，一鍵切換多個群組（顯示人數、未讀數、👑 標示自己是群主），另有「全部群組」一覽可直接開啟聊天或進入管理；並修正切換群組後按「成員／管理」會開到原本那個群組的問題。',
@@ -579,6 +592,38 @@ const SHIPS = [
     { id:'aid', pat:'fan', name:'助力號', role:'團隊輔助', c:'#7dffb0', h:110, s:1, r:15, price:10000, tc:true, hp:105, spd:255, dmg:0.95, int:320,   // tc：用雙星幣購買／升級（突破仍用銀河幣）
       base:{ dmg:1, rate:0, hp:1, spd:1, pen:0, crit:0, cov:2 }, cap:{ dmg:6, rate:8, hp:10, spd:10, pen:6, crit:5, cov:6 } }
 ];
+// ================= 成就徽章 =================
+// 每枚徽章對應一項累計成就；達到門檻即解鎖該階（Ⅰ～Ⅳ），階數越高加成越大。徽章圖放在 assets/badge/<id>.png（缺圖時顯示表情符號）。
+// tiers：[門檻, 加成]；fx：atk 攻擊力%、crit 爆擊率（加算）、hp 血量上限%、spd 移動速度%
+const BADGE_SLOTS = 3, BADGE_ROMAN = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ'], BADGE_FXN = { atk: '攻擊力', crit: '爆擊率', hp: '血量上限', spd: '移動速度' };
+const BADGE_CAP = { atk: 0.10, crit: 0.04, hp: 0.10, spd: 0.06 };   // 各項加成的總上限（多枚徽章疊加也不會超過）；單次升級一級約等於攻擊 +50% 底值、血量 +20、速度 +10%，徽章只做小幅補強
+const BADGES = [
+    { id: 'cast', name: '成語大師', ico: '📜', fx: 'atk', desc: '戰鬥中發動成語累計', u: '次', val: p => p.totalCasts | 0, tiers: [[100, 0.01], [1000, 0.02], [5000, 0.04], [20000, 0.06]] },
+    { id: 'kill', name: '獵殺者', ico: '🎯', fx: 'crit', desc: '擊毀敵機累計', u: '架', val: p => p.totalKills | 0, tiers: [[300, 0.005], [3000, 0.01], [20000, 0.02]] },
+    { id: 'boss', name: '屠王者', ico: '🐲', fx: 'hp', desc: '擊敗 Boss 累計', u: '次', val: p => p.bossKills | 0, tiers: [[5, 0.02], [30, 0.04], [150, 0.06]] },
+    { id: 'pkgame', name: '對決新星', ico: '⚔️', fx: 'spd', desc: '與好友 PK 累計', u: '場', val: p => (p.pkWins | 0) + (p.pkLosses | 0), tiers: [[3, 0.01], [30, 0.02], [100, 0.04]] },
+    { id: 'pkwin', name: '常勝將軍', ico: '🏆', fx: 'atk', desc: 'PK 勝場累計', u: '勝', val: p => p.pkWins | 0, tiers: [[5, 0.01], [30, 0.02], [100, 0.04]] },
+    { id: 'dm', name: '暗物質收藏家', ico: '🔮', fx: 'hp', desc: '累積獲得暗物質', u: 'DM', val: p => p.totalDM | 0, tiers: [[2000, 0.02], [20000, 0.04], [200000, 0.06]] },
+    { id: 'spentdm', name: '揮金大亨', ico: '💎', fx: 'spd', desc: '累積花費暗物質', u: 'DM', val: p => p.spentDM | 0, tiers: [[2000, 0.01], [20000, 0.02], [200000, 0.03]] },
+    { id: 'galaxy', name: '銀河探險家', ico: '🌌', fx: 'crit', desc: '累積獲得銀河幣', u: '枚', val: p => p.totalGalaxy | 0, tiers: [[100, 0.005], [1000, 0.01], [5000, 0.015]] },
+    { id: 'spentgal', name: '銀河商人', ico: '⚖️', fx: 'hp', desc: '累積花費銀河幣', u: '枚', val: p => p.spentGalaxy | 0, tiers: [[100, 0.02], [1000, 0.04], [5000, 0.06]] },
+    { id: 'twin', name: '雙星羈絆', ico: '✦', fx: 'crit', desc: '累積獲得雙星幣', u: '枚', val: p => p.totalTwin | 0, tiers: [[50, 0.005], [500, 0.01], [3000, 0.02]] },
+    { id: 'coopclr', name: '同心協力', ico: '🤝', fx: 'atk', desc: '多人闖關通關累計', u: '次', val: p => p.coopClears | 0, tiers: [[1, 0.01], [10, 0.02], [50, 0.03]] },
+    { id: 'twinclr', name: '雙星傳說', ico: '🌟', fx: 'atk', desc: '雙星挑戰通關累計', u: '次', val: p => p.twinClears | 0, tiers: [[1, 0.01], [5, 0.02], [20, 0.04]] },
+    { id: 'sortie', name: '資深飛行員', ico: '🛩️', fx: 'spd', desc: '出擊累計', u: '次', val: p => Object.values(p.shipUse || {}).reduce((a, b) => a + (b | 0), 0), tiers: [[10, 0.01], [100, 0.02], [500, 0.03]] },
+];
+function badgeTier(b, p) { const v = b.val(p || {}); let t = 0; b.tiers.forEach((x, i) => { if (v >= x[0]) t = i + 1; }); return t; }
+function badgeEquipped(p) { return (p && Array.isArray(p.bdg) ? p.bdg : []).filter((id, i, a) => a.indexOf(id) === i && BADGES.some(b => b.id === id)).slice(0, BADGE_SLOTS); }
+function badgeFxOf(p) {   // 已裝載徽章的加成總和（只算已解鎖的階數）
+    const fx = { atk: 0, crit: 0, hp: 0, spd: 0 };
+    badgeEquipped(p).forEach(id => { const b = BADGES.find(x => x.id === id), t = b ? badgeTier(b, p) : 0; if (t > 0) fx[b.fx] += b.tiers[t - 1][1]; });
+    Object.keys(fx).forEach(k => { fx[k] = Math.min(fx[k], BADGE_CAP[k]); });   // 疊加後再套上限
+    return fx;
+}
+const badgePct = v => '+' + (Math.round(v * 1000) / 10) + '%';
+function badgeIcon(b, tier, size) {   // 圖放 assets/badge/<id>.png；載入失敗就顯示表情符號
+    return `<span class="bdg t${tier} ${tier ? '' : 'lock'}" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.5)}px"><i>${b.ico}</i><img src="assets/badge/${b.id}.png" alt="" style="display:none" onload="this.style.display='block';this.previousElementSibling.style.display='none'" onerror="this.remove()"></span>`;
+}
 const AID_NEED = 300, AID_TIME = 20, AID_DMG = 2, AID_CRIT = 0.1, AID_HP = 0.1;   // 助力號：攻擊累積 300 次能量滿 → 20 秒增益（攻擊 ×2、爆擊 +10%、血量上限 +10%）
 const SKINS = SHIPS;
 const SHOP_ICONS = {   // 軍械商店：全體升級商品的圖示（內嵌 SVG，不需額外圖檔）
@@ -1394,9 +1439,15 @@ class Game {
         const S = this.ship(id), E = k => this.lvOf(id, k), stormX = S.pat === 'focus' ? this.xOf(id, 'rate') : 0;   // 連射號射速已逼近間隔下限：射速突破不再加快，改成讓子彈變長
         return { len: stormX * STORM_LEN, dmg: S.dmg * (1 + 0.5 * E('dmg')), iv: Math.max(55, S.int * Math.pow(0.92, E('rate') - stormX)), hp: S.hp + 20 * E('hp'), spd: S.spd * (1 + 0.10 * E('spd')), pen: E('pen'), crit: Math.min(0.95, CRIT_BASE + ((S.critMax || 0.5) - CRIT_BASE) * E('crit') / S.cap.crit) };
     }
+    badgeSt(st) {   // 套用已裝載徽章的加成（PK 對戰與免登入單機不套用，維持公平）
+        let p = null; try { p = online.profile; } catch (e) {}
+        if (!p || this.freeMode || this._pkFleet || this.pkMode) return st;
+        const fx = badgeFxOf(p); if (!(fx.atk || fx.crit || fx.hp || fx.spd)) return st;
+        return Object.assign({}, st, { dmg: st.dmg * (1 + fx.atk), hp: Math.round(st.hp * (1 + fx.hp)), spd: st.spd * (1 + fx.spd), crit: Math.min(0.95, st.crit + fx.crit) });
+    }
     applyUpgrades() {
         this.aidBuff = null; this.aidE = 0;
-        const S = this.ship(), st = this.statsOf(S.id);
+        const S = this.ship(), st = this.badgeSt(this.statsOf(S.id));
         this.st = { dmg: st.dmg, interval: st.iv, pen: st.pen, crit: st.crit, len: st.len || 0 }; this.maxHp = st.hp; this.player.speed = st.spd; this.player.radius = S.r;
         this.weaponLvl = this.lvOf(S.id, 'dmg'); this.covLv = this.lvOf(S.id, 'cov'); this.skin = SHIPS.indexOf(S);
     }
@@ -1600,7 +1651,7 @@ class Game {
 
     changelogDialog() {   // 版本更新紀錄：最新版預設展開，舊版本點開查看
         const fmt = v => `${v.slice(0, 4)}/${v.slice(4, 6)}/${v.slice(6, 8)}`;
-        const list = CHANGELOG.slice(0, CHANGE_KEEP).map((c, i) => `<details ${i === 0 ? 'open' : ''} style="text-align:left;margin:6px 0;background:rgba(0,0,0,.28);border:1px solid #334;border-radius:10px;padding:6px 10px;">
+        const list = CHANGELOG.slice().sort((x, y) => (x.v < y.v ? 1 : x.v > y.v ? -1 : 0)).slice(0, CHANGE_KEEP).map((c, i) => `<details ${i === 0 ? 'open' : ''} style="text-align:left;margin:6px 0;background:rgba(0,0,0,.28);border:1px solid #334;border-radius:10px;padding:6px 10px;">
             <summary style="cursor:pointer;color:var(--neon-blue);font-weight:bold;user-select:none;">${c.v}${c.v === APP_VERSION ? '　<small style="color:#33ff88">目前版本</small>' : ''}<small style="color:#8aa;font-weight:normal;margin-left:8px">${fmt(c.v)}</small></summary>
             <ul style="margin:6px 0 4px 18px;padding:0;line-height:1.6;font-size:.9rem;color:#dde;">${c.items.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>`).join('');
         this.dialog(`<h3 style="margin:0 0 8px">版本更新紀錄</h3><div style="max-height:58vh;overflow-y:auto;min-width:min(78vw,420px)">${list}</div><button class="btn btn-start" style="margin-top:10px" onclick="game.closeDlg()">關閉 [Esc]</button>`);
@@ -3290,7 +3341,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #chat-panel .ch-head button{background:none;border:1px solid #fff;color:#fff;border-radius:6px;cursor:pointer}
 #chat-panel .ch-tabs{display:flex}#chat-panel .ch-tabs button{flex:1;padding:6px;background:#0a0a1a;border:none;border-bottom:2px solid #223;color:#aaa;cursor:pointer;font-family:inherit}
 #chat-panel .ch-tabs button.on{color:var(--neon-blue);border-bottom-color:var(--neon-blue)}
-#ch-sel{padding:6px;display:flex;gap:6px;flex-wrap:wrap}#ch-sel .gp-chips{display:flex;gap:6px;width:100%;overflow-x:auto;padding-bottom:3px;-webkit-overflow-scrolling:touch}#ch-sel .gp-chip{flex:none;max-width:9.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;position:relative;background:#0a0a1a;color:#cde;border:1px solid #334;border-radius:14px;padding:3px 10px;cursor:pointer;font-family:inherit;font-size:.82rem}#ch-sel .gp-chip small{margin-left:4px;color:#789}#ch-sel .gp-chip.on{color:#fff;border-color:var(--neon-blue);background:rgba(0,242,255,.18)}#ch-sel .gp-chip .tbd{position:static;margin-left:4px}#ch-sel .gp-acts{display:flex;gap:6px;flex-wrap:wrap;width:100%}#ch-sel select{flex:1;min-width:0;background:#0a0a1a;color:#fff;border:1px solid var(--neon-blue);border-radius:6px;padding:4px}
+#ch-sel{padding:6px;display:flex;gap:6px;flex-wrap:wrap}.bdg{position:relative;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid #667;background:radial-gradient(circle,#1b2a55,#0a0a1a);overflow:hidden;flex:none;vertical-align:middle}.bdg i{font-style:normal}.bdg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.bdg.t1{border-color:#c77d3a}.bdg.t2{border-color:#cfd8e6}.bdg.t3{border-color:#ffd54a;box-shadow:0 0 8px rgba(255,213,74,.6)}.bdg.t4{border-color:#6ff0ff;box-shadow:0 0 12px rgba(111,240,255,.8)}.bdg.lock{filter:grayscale(1);opacity:.45}.bdg-slots{display:flex;gap:8px;justify-content:center;margin:8px 0}.bdg-slot{width:92px;min-height:88px;border:1px dashed #445;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:rgba(0,0,0,.25);color:#cde;font-family:inherit}.bdg-slot.on{border:1px solid var(--neon-gold);cursor:pointer}.bdg-slot small{font-size:.72rem}.bdg-list{display:grid;gap:6px;text-align:left;margin:6px 0}.bdg-card{display:flex;gap:10px;align-items:center;border:1px solid #334;border-radius:10px;padding:6px 8px;cursor:pointer}.bdg-card.eq{border-color:var(--neon-gold);background:rgba(255,213,74,.08)}.bdg-card.lock .nm{color:#889}.bdg-bar{height:5px;background:#223;border-radius:3px;overflow:hidden;margin:3px 0}.bdg-bar b{display:block;height:100%;background:var(--neon-blue)}.bdg-info{border:1px solid var(--neon-blue);border-radius:10px;padding:8px;margin:8px 0;text-align:left;font-size:.85rem}.bdg-info .tr{margin:2px 0;color:#889}.bdg-info .tr.ok{color:var(--neon-gold)}.bdg-row{display:flex;gap:6px;justify-content:center;margin:6px 0}.bdg-row button{background:none;border:0;padding:0;cursor:pointer}#ch-sel .gp-chips{display:flex;gap:6px;width:100%;overflow-x:auto;padding-bottom:3px;-webkit-overflow-scrolling:touch}#ch-sel .gp-chip{flex:none;max-width:9.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;position:relative;background:#0a0a1a;color:#cde;border:1px solid #334;border-radius:14px;padding:3px 10px;cursor:pointer;font-family:inherit;font-size:.82rem}#ch-sel .gp-chip small{margin-left:4px;color:#789}#ch-sel .gp-chip.on{color:#fff;border-color:var(--neon-blue);background:rgba(0,242,255,.18)}#ch-sel .gp-chip .tbd{position:static;margin-left:4px}#ch-sel .gp-acts{display:flex;gap:6px;flex-wrap:wrap;width:100%}#ch-sel select{flex:1;min-width:0;background:#0a0a1a;color:#fff;border:1px solid var(--neon-blue);border-radius:6px;padding:4px}
 #ch-msgs{flex:1;overflow-y:auto;padding:6px 8px;text-align:left}.msg{margin:4px 0;word-break:break-all}.msg b{color:var(--neon-blue)}.msg.me b{color:var(--neon-gold)}.msg small{color:#8a93a6;margin-left:6px;font-size:.72rem;white-space:nowrap}.msg.day{display:flex;align-items:center;gap:8px;color:#8a93a6;font-size:.75rem;margin:10px 0 6px}.msg.day::before,.msg.day::after{content:"";flex:1;border-top:1px solid #334}
 #ch-new{display:none;flex:none;padding:6px;text-align:center;background:#ff3366;color:#fff;cursor:pointer;font-size:.82rem;font-weight:bold}
 #chat-panel .ch-in{display:flex;gap:4px;padding:6px}#chat-panel .ch-in input{flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid var(--neon-blue);background:#0a0a1a;color:#fff;font-family:inherit}
@@ -3540,7 +3591,7 @@ const online = window.online = {
     readMirror() { try { return JSON.parse(localStorage.getItem(MIRROR) || 'null'); } catch (e) { return null; } },
     writeMirror() {
         const uid = this.user ? this.user.uid : this.offlineUid; if (!uid || !this.profile) return;
-        const keys = ['bestScore', 'totalDM', 'spentDM', 'pkWins', 'pkLosses', 'bestClearMs', 'clearAt', 'clearKey', 'tutorialDone', 'bsDay', 'bsItem', 'shipUse', 'topShip', 'clearShip', 'totalGalaxy', 'spentGalaxy', 'totalTwin', 'spentTwin', 'galaxy', 'cl', 'cClearMs', 'cClearKey', 'cClearShip', 'cClearMates', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap(n => ['s' + n + 'Ms', 's' + n + 'Key', 's' + n + 'Ship', 'c' + n + 'Ms', 'c' + n + 'Key', 'c' + n + 'Ship', 'c' + n + 'Mates'])], pr = {}; keys.forEach(k => { if (this.profile[k] !== undefined) pr[k] = this.profile[k]; });
+        const keys = ['bestScore', 'totalDM', 'spentDM', 'pkWins', 'pkLosses', 'bestClearMs', 'clearAt', 'clearKey', 'tutorialDone', 'bsDay', 'bsItem', 'shipUse', 'topShip', 'clearShip', 'totalGalaxy', 'spentGalaxy', 'totalTwin', 'spentTwin', 'totalCasts', 'totalKills', 'bossKills', 'coopClears', 'twinClears', 'bdg', 'galaxy', 'cl', 'cClearMs', 'cClearKey', 'cClearShip', 'cClearMates', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap(n => ['s' + n + 'Ms', 's' + n + 'Key', 's' + n + 'Ship', 'c' + n + 'Ms', 'c' + n + 'Key', 'c' + n + 'Ship', 'c' + n + 'Mates'])], pr = {}; keys.forEach(k => { if (this.profile[k] !== undefined) pr[k] = this.profile[k]; });
         let sv = null; try { sv = JSON.parse(localStorage.getItem(SAVEKEY) || 'null'); } catch (e) {}
         try { localStorage.setItem(MIRROR, JSON.stringify({ uid, username: this.profile.username, name: this.profile.name, profile: pr, save: sv, dirty: !!(this.offline || this._dirty), updatedAt: Date.now() })); } catch (e) {}
     },
@@ -3620,6 +3671,11 @@ const online = window.online = {
         if (!this.profile || G.pkMode || G.coopMode) return;
         this._finSeq = G.runSeq;   // 這一局已結算過（關閉網頁時避免重複結算）
         { const use = this.profile.shipUse = Object.assign({}, this.profile.shipUse), sid = G.shipId; use[sid] = (use[sid] || 0) + 1; this.profile.topShip = this.topShip(this.profile); }
+        {   // 徽章用的累計：成語次數、擊毀數、Boss 數（每局結算一次）
+            const P = this.profile, bf = BADGES.map(b => badgeTier(b, P));
+            P.totalCasts = (P.totalCasts || 0) + (G.runCasts | 0); P.totalKills = (P.totalKills || 0) + (G.runKills | 0); P.bossKills = (P.bossKills || 0) + Object.keys(G.runStageClears || {}).length;
+            const nw = BADGES.filter((b, i) => badgeTier(b, P) > bf[i]); if (nw.length) setTimeout(() => toast('🏅 解鎖徽章：' + nw.map(b => b.name).join('、')), 600);
+        }
         const score = Math.round((G.runDM || 0) * 10); this.profile.bestScore = Math.max(this.profile.bestScore || 0, score);
         const rep = this.settleStages();   // 不論退出、結束、陣亡或全破，都先把各關擊敗 Boss 的成績核對進紀錄榜
         const nNew = rep.filter(r => r.isNew).length, nLog = Object.keys(G.runClearLog || {}).length;
@@ -3667,6 +3723,7 @@ const online = window.online = {
             + T('#00b09b', '#96c93d', '闖關模式', '多人連線・同機多人', '盟', "game.setState('NET')", '', '#022')
             + T('#cb2d3e', '#ef473a', '雙人 PK', '房間密碼・面對面互射', '⚔', "game.setState('PK')")
             + T('#f7b733', '#fc4a1a', '雙星挑戰', '第 19～27 關・限雙人・羈絆 100', '✦', "game.setState('TWIN')", '', '#2a1000')
+            + T('#8e2de2', '#4a00e0', '成就徽章', '裝載徽章・提升能力', '徽', "online.renderBadges()", 'w2')
             + T('#1d2b64', '#3a6073', '個人戰績', '分數・暗物質・常用戰機', '績', "game.setState('STATS')", 'w2')
             + T('#134e5e', '#71b280', '新手教學', '圖文說明', '?', "game.setState('TUTORIAL')", 'w2')
             + T('#5b3f8c', '#8a6bc2', '版本更新紀錄', 'v' + APP_VERSION, '新', 'game.changelogDialog()', 'w2')
@@ -3678,10 +3735,42 @@ const online = window.online = {
         p = p || {}; const use = p.shipUse || {}, total = Object.values(use).reduce((a, b) => a + b, 0), top = SHIPS.find(x => x.id === this.topShip(p)) || SHIPS[0];
         const row = (k, v) => `<div class="rrow"><span>${k}</span><b>${v}</b></div>`;
         const uses = SHIPS.filter(x => use[x.id]).sort((a, b) => use[b.id] - use[a.id]).map(x => `${x.name} ${use[x.id]} 次`).join('、') || '尚無出擊紀錄';
-        return `<img src="${shipImg(top.id)}" style="height:90px;object-fit:contain;filter:drop-shadow(0 0 8px ${top.c})" onerror="this.style.display='none'"><p style="margin:2px 0 8px;color:${top.c}">最常使用：${top.name}</p>
+        return `<img src="${shipImg(top.id)}" style="height:90px;object-fit:contain;filter:drop-shadow(0 0 8px ${top.c})" onerror="this.style.display='none'"><p style="margin:2px 0 8px;color:${top.c}">最常使用：${top.name}</p>${this.badgeRow(p)}
             <div class="res-rows">${row('歷史最高分', p.bestScore || 0)}${row('累積暗物質', (p.totalDM || 0) + ' DM')}${row('已花費暗物質', (p.spentDM || 0) + ' DM')}${row('累積銀河幣', p.totalGalaxy || 0)}${row('已花費銀河幣', p.spentGalaxy || 0)}${row('累積雙星幣', p.totalTwin || 0)}${row('已花費雙星幣', p.spentTwin || 0)}
             ${row('全關卡破關時間', p.bestClearMs !== undefined ? fmtTime(p.bestClearMs) : '尚未破關')}${row('多人闖關全關時間', p.cClearMs !== undefined ? fmtTime(p.cClearMs) : '尚未破關')}${row('PK 戰績', `${p.pkWins || 0} 勝 ${p.pkLosses || 0} 敗`)}${row('出擊次數', total)}</div>
             <p class="muted" style="margin:8px 0">${uses}</p>`;
+    },
+    // ===== 成就徽章 =====
+    badgeRow(p) {   // 個人戰績／好友資料頁：顯示已裝載的徽章，點一下看能力
+        this._bpView = p; const eq = badgeEquipped(p);
+        const row = eq.length ? `<div class="bdg-row">${eq.map(id => { const b = BADGES.find(x => x.id === id); return `<button onclick="online.badgeInfo('${id}')" title="${esc(b.name)}">${badgeIcon(b, badgeTier(b, p), 46)}</button>`; }).join('')}</div><p class="muted" style="margin:0 0 4px">點徽章查看能力</p>` : '<p class="muted" style="margin:2px 0 6px">尚未裝載徽章</p>';
+        return row + '<div id="bd-info"></div>';
+    },
+    badgeInfo(id) {
+        const b = BADGES.find(x => x.id === id), p = this._bpView || this.profile || {}, box = $('bd-info'); if (!b || !box) return;
+        const v = b.val(p), t = badgeTier(b, p), nx = b.tiers[t];
+        const trs = b.tiers.map((x, i) => `<div class="tr ${t > i ? 'ok' : ''}">${BADGE_ROMAN[i + 1]}　${b.desc} ${x[0]} ${b.u} → ${BADGE_FXN[b.fx]} ${badgePct(x[1])}${t > i ? ' ✔' : ''}</div>`).join('');
+        box.innerHTML = `<div class="bdg-info"><div style="display:flex;gap:10px;align-items:center">${badgeIcon(b, t, 56)}<div><b style="color:var(--neon-gold)">${esc(b.name)} ${t ? BADGE_ROMAN[t] : '（未解鎖）'}</b><div class="muted">目前 ${v} ${b.u}${nx ? `・下一階 ${nx[0]} ${b.u}` : '・已達最高階'}</div><div>${t ? `能力：${BADGE_FXN[b.fx]} ${badgePct(b.tiers[t - 1][1])}` : '尚未獲得能力'}</div></div></div>${trs}</div>`;
+        try { box.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    },
+    badgeToggle(id) {
+        const p = this.profile, b = BADGES.find(x => x.id === id); if (!p || !b) return;
+        const cur = badgeEquipped(p), i = cur.indexOf(id);
+        if (i >= 0) cur.splice(i, 1);
+        else { if (badgeTier(b, p) < 1) return toast('尚未解鎖這枚徽章'); if (cur.length >= BADGE_SLOTS) return toast(`最多只能裝載 ${BADGE_SLOTS} 枚，請先卸下一枚`); cur.push(id); }
+        p.bdg = cur; this.queuePush(); try { G.applyUpgrades(); } catch (e) {}
+        this.renderBadges();
+    },
+    renderBadges() {
+        const p = this.profile; if (!p) return toast('請先登入才能使用徽章');
+        this._bpView = p; const eq = badgeEquipped(p), fx = badgeFxOf(p), un = BADGES.filter(b => badgeTier(b, p) > 0).length;
+        const slots = Array.from({ length: BADGE_SLOTS }, (_, i) => { const b = BADGES.find(x => x.id === eq[i]); return b ? `<button class="bdg-slot on" onclick="online.badgeToggle('${b.id}')" title="點擊卸下">${badgeIcon(b, badgeTier(b, p), 52)}<small>${esc(b.name)}</small></button>` : '<div class="bdg-slot"><span class="muted">空欄位</span></div>'; }).join('');
+        const sum = ['atk', 'crit', 'hp', 'spd'].filter(k => fx[k] > 0).map(k => `${BADGE_FXN[k]} ${badgePct(fx[k])}${fx[k] >= BADGE_CAP[k] ? '（已達上限）' : ''}`).join('　') || '尚未裝載徽章';
+        const list = BADGES.map(b => {
+            const t = badgeTier(b, p), v = b.val(p), nx = b.tiers[t], pv = t ? b.tiers[t - 1][0] : 0, on = eq.includes(b.id), f = nx ? Math.max(0, Math.min(1, (v - pv) / (nx[0] - pv))) : 1;
+            return `<div class="bdg-card ${t ? '' : 'lock'} ${on ? 'eq' : ''}" onclick="online.badgeInfo('${b.id}')">${badgeIcon(b, t, 50)}<div style="flex:1;min-width:0"><div class="nm"><b>${esc(b.name)}</b> ${t ? BADGE_ROMAN[t] : ''}</div><div class="muted" style="font-size:.74rem">${b.desc} ${nx ? nx[0] : b.tiers[b.tiers.length - 1][0]} ${b.u}（${v}）</div><div class="bdg-bar"><b style="width:${Math.round(f * 100)}%"></b></div><div style="font-size:.76rem">${t ? `${BADGE_FXN[b.fx]} ${badgePct(b.tiers[t - 1][1])}` : `解鎖後：${BADGE_FXN[b.fx]} ${badgePct(b.tiers[0][1])}`}</div></div><button class="sm" ${t ? '' : 'disabled'} onclick="event.stopPropagation();online.badgeToggle('${b.id}')">${on ? '卸下' : '裝載'}</button></div>`;
+        }).join('');
+        ui(`<div class="menu-overlay" style="width:min(94vw,460px);max-height:92vh;overflow:auto"><h2 class="shop-title">成就徽章</h2><p class="muted" style="margin:0">最多裝載 ${BADGE_SLOTS} 枚・已解鎖 ${un}／${BADGES.length}・單人與多人闖關有效（PK 不套用）<br>加成上限：攻擊力 ${badgePct(BADGE_CAP.atk)}、爆擊率 ${badgePct(BADGE_CAP.crit)}、血量上限 ${badgePct(BADGE_CAP.hp)}、移動速度 ${badgePct(BADGE_CAP.spd)}</p><div class="bdg-slots">${slots}</div><p style="color:var(--neon-gold);margin:4px 0">目前加成：${sum}</p><div id="bd-info"></div><div class="bdg-list">${list}</div>${BACK}</div>`);
     },
     renderStats() {
         const p = this.profile || {};
@@ -4817,7 +4906,7 @@ const coop = {
     members() { const r = this.room && this.room.data; if (!r) return []; return Object.entries(r.members || {}).filter(([, m]) => m).map(([id, m]) => Object.assign({ id }, m)).sort((a, b) => (a.at || 0) - (b.at || 0)); },
     shipName(id) { const S = SHIPS.find(x => x.id === id); return S ? S.name : '—'; },
     pack(sid) {   // 把這位玩家的機體數值打包，主控端用它來模擬隊員（含銀河幣突破等級）
-        const st = G.statsOf(sid), S = G.ship(sid);
+        const st = G.badgeSt(G.statsOf(sid)), S = G.ship(sid);
         return { sid, len: st.len || 0, dmg: st.dmg, iv: st.iv, pen: st.pen, crit: st.crit, hp: st.hp, spd: st.spd, cov: G.lvOf(sid, 'cov'), wl: G.lvOf(sid, 'dmg'), r: S.r, mg: G.magnetLvl, sl: G.maxSlots, al: this.allyPacks(G.fleet, sid) };
     },
     allyPacks(fleet, sid) {   // 「呼叫友軍」派出的 2 名友軍：取這位玩家已擁有（不含出戰中）的前 2 艘戰艦，數值＝該戰艦在他機庫的實際數值；不足 2 艘就用各項能力 1 級的星藍號補滿
@@ -5701,7 +5790,7 @@ const coop = {
         else {
             try { if (mine) online.recordCoop(res, mine); } catch (e) {}
             try { if (mine) (res.rows || []).forEach(r => { if (r.uid !== this.me()) online.bondAward(r.uid, 'team', 'c' + res.mid); }); } catch (e) {}   // 和好友組隊闖關：羈絆值
-            try { if (mine && localStorage.getItem('coopPaid') !== String(res.mid)) { localStorage.setItem('coopPaid', String(res.mid)); if (res.twin) { G.twinCoins = (G.twinCoins | 0) + (mine.coins | 0); if (mine.coins > 0) online.stat('totalTwin', mine.coins | 0); } else { G.galaxy += mine.coins; online.stat('totalGalaxy', mine.coins); } G.save(); } } catch (e) {}
+            try { if (mine && localStorage.getItem('coopPaid') !== String(res.mid)) { localStorage.setItem('coopPaid', String(res.mid)); if (res.win) online.stat(res.twin ? 'twinClears' : 'coopClears', 1); if (res.twin) { G.twinCoins = (G.twinCoins | 0) + (mine.coins | 0); if (mine.coins > 0) online.stat('totalTwin', mine.coins | 0); } else { G.galaxy += mine.coins; online.stat('totalGalaxy', mine.coins); } G.save(); } } catch (e) {}
         }
         this.res = res; try { this.pauseMatch(); } catch (e) {} try { G.setState(res.win ? 'VICTORY' : 'GAMEOVER'); } catch (e) { console.warn(e); try { G.gameState = res.win ? 'VICTORY' : 'GAMEOVER'; this.renderResult(!!res.win); } catch (e2) {} }
     },
@@ -6030,8 +6119,8 @@ const lcoop = window.lcoop = {
                 let want = 0;
                 await d.runTransaction(async tx => {
                     const sn = await tx.get(ref), prof = sn.exists ? sn.data() : {}, sv = Object.assign({}, prof.save || {});
-                    if (pl.res && pl.res.twin) { want = Math.max(0, (sv.tc | 0)) + coins; sv.tc = want; tx.set(ref, Object.assign({ save: sv, totalTwin: (prof.totalTwin || 0) + coins, updatedAt: Date.now() }, twinPatch(prof, pl.res)), { merge: true }); }   // 雙星挑戰：寫雙星幣與雙星關卡進度
-                    else { const g = Math.max(0, (sv.g | 0) || 0) + coins; sv.g = g; want = g; const patch = pl.res ? coopPatch(prof, pl.res, pl.row || {}) : {}; tx.set(ref, Object.assign({ save: sv, galaxy: g, totalGalaxy: (prof.totalGalaxy || 0) + coins, updatedAt: Date.now() }, patch), { merge: true }); }
+                    if (pl.res && pl.res.twin) { want = Math.max(0, (sv.tc | 0)) + coins; sv.tc = want; tx.set(ref, Object.assign({ save: sv, totalTwin: (prof.totalTwin || 0) + coins, twinClears: (prof.twinClears || 0) + (pl.res.win ? 1 : 0), updatedAt: Date.now() }, twinPatch(prof, pl.res)), { merge: true }); }   // 雙星挑戰：寫雙星幣與雙星關卡進度
+                    else { const g = Math.max(0, (sv.g | 0) || 0) + coins; sv.g = g; want = g; const patch = pl.res ? coopPatch(prof, pl.res, pl.row || {}) : {}; tx.set(ref, Object.assign({ save: sv, galaxy: g, totalGalaxy: (prof.totalGalaxy || 0) + coins, coopClears: (prof.coopClears || 0) + (pl.res && pl.res.win ? 1 : 0), updatedAt: Date.now() }, patch), { merge: true }); }
                 });
                 pl._paid = true; pl._want = want;
             }
@@ -6088,7 +6177,7 @@ Object.assign(coop, {
     },
     packWith(fleet, mg, sl, sid) {   // 用「那位玩家自己的機庫」算出機體數值
         const keep = G.fleet; G.fleet = fleet;
-        try { const st = G.statsOf(sid), S = G.ship(sid); return { sid, len: st.len || 0, dmg: st.dmg, iv: st.iv, pen: st.pen, crit: st.crit, hp: st.hp, spd: st.spd, cov: G.lvOf(sid, 'cov'), wl: G.lvOf(sid, 'dmg'), r: S.r, mg, sl, al: coop.allyPacks(fleet, sid) }; }
+        try { const st = fleet === keep ? G.badgeSt(G.statsOf(sid)) : G.statsOf(sid), S = G.ship(sid); return { sid, len: st.len || 0, dmg: st.dmg, iv: st.iv, pen: st.pen, crit: st.crit, hp: st.hp, spd: st.spd, cov: G.lvOf(sid, 'cov'), wl: G.lvOf(sid, 'dmg'), r: S.r, mg, sl, al: coop.allyPacks(fleet, sid) }; }
         finally { G.fleet = keep; }
     },
     beginLocal(players, stage, twin, bondPts) {

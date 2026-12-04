@@ -1,7 +1,59 @@
 {
- "version": "20261203d",
- "built": "2026-12-03T08:21:50.132Z",
+ "version": "20261204d",
+ "built": "2026-12-04T14:00:00.573Z",
  "files": {
+  "assets/badge/boss.png": [
+   "7731da98d144f620",
+   18751
+  ],
+  "assets/badge/cast.png": [
+   "d61270df6eeba793",
+   17821
+  ],
+  "assets/badge/coopclr.png": [
+   "2730addd49ad7ef6",
+   17827
+  ],
+  "assets/badge/dm.png": [
+   "8b7008333398fb6b",
+   17338
+  ],
+  "assets/badge/galaxy.png": [
+   "c234d251d1aca368",
+   17674
+  ],
+  "assets/badge/kill.png": [
+   "b62b68e72651f962",
+   17507
+  ],
+  "assets/badge/pkgame.png": [
+   "2b242f8f7bf0a479",
+   17908
+  ],
+  "assets/badge/pkwin.png": [
+   "022990ae7ddf0432",
+   19353
+  ],
+  "assets/badge/sortie.png": [
+   "1234defcaaaa8a71",
+   17340
+  ],
+  "assets/badge/spentdm.png": [
+   "95087bb3d28eee9a",
+   18442
+  ],
+  "assets/badge/spentgal.png": [
+   "0ba109f0561816df",
+   17597
+  ],
+  "assets/badge/twin.png": [
+   "00626f02121913de",
+   16114
+  ],
+  "assets/badge/twinclr.png": [
+   "b6cbbc0329514476",
+   19718
+  ],
   "assets/bg/stage1.jpg": [
    "4715408cde33603d",
    146678
@@ -463,8 +515,8 @@
    95281
   ],
   "index.html": [
-   "bd347ba126f31045",
-   676276
+   "a7a16df6e4a788a2",
+   690144
   ],
   "manifest.webmanifest": [
    "9b157f48a270380d",
