@@ -443,10 +443,22 @@ document.addEventListener('keydown', e => { const t = e.target; if (t && (t.tagN
 // ===== 等比例縮放：遊戲以「虛擬世界」(寬 ≥ 540、高 900 為基準) 運作，畫布再等比例放大到實際螢幕 =====
 // ★ 版本號格式：日期＋英文字母，如 20261116a 是當天第一版、20261116b 是第二版（較新）。
 // ★ 不要手動修改！請在專案資料夾執行  node release.js  ，它會自動產生新版本號、同步 sw.js、並更新 version.json（檔案清單與雜湊值）。
-const APP_VERSION = '20261204d', APP_AUTHOR = '郭柏宏';
+const APP_VERSION = '20261205b', APP_AUTHOR = '郭柏宏';
 // 版本更新紀錄（大廳「版本更新紀錄」磚會顯示）。★每次發佈新版本：在最上面加一筆 { v: '版本號', items: [重點條列] }；只顯示最近 5 筆，更舊的會自動被擠掉（CHANGE_KEEP）
 const CHANGE_KEEP = 5;
 const CHANGELOG = [
+    { v: '20261205b', items: [
+        '遊戲說明對應更新：新增「成就徽章」兩頁（取得與裝載、能力一覽與防刷規則），並更新商店、羈絆禮物、PK、線上功能（排行榜、群組切換）的說明。',
+    ] },
+    { v: '20261205a', items: [
+        '徽章防刷機制：多人闖關的通關次數、無傷通關、友情攻擊次數，該場必須有「擊敗 Boss」紀錄才計入；單人出擊的成語與擊毀數，該局也要擊敗過 Boss 才計入（沒擊敗 Boss 就退出或陣亡，不計）。',
+        'PK 對戰需滿 60 秒才計入勝敗場數，立刻自爆或退出不列入戰績。',
+    ] },
+    { v: '20261204e', items: [
+        '成就徽章改版：13 枚徽章各有獨一無二的能力——攻擊、血量、爆擊、移速、減傷、暗物質／銀河幣花費折扣與獲得加成、每日羈絆上限、救援回血、友情能量累積、子彈數。',
+        '新增統計：最終關（9／18／27）無傷通關次數、友情攻擊次數；獵殺者門檻調高；暗物質收藏家更名「暗物質大師」。這兩項統計與多人闖關的成語次數從本版開始累計。',
+        '修正：同機多人闖關結算時，主帳號沒有累計通關次數。',
+    ] },
     { v: '20261204d', items: [
         '成就徽章加入 13 枚專屬圖樣，徽章頁、個人戰績與好友資料頁都會顯示。',
     ] },
@@ -593,36 +605,41 @@ const SHIPS = [
       base:{ dmg:1, rate:0, hp:1, spd:1, pen:0, crit:0, cov:2 }, cap:{ dmg:6, rate:8, hp:10, spd:10, pen:6, crit:5, cov:6 } }
 ];
 // ================= 成就徽章 =================
-// 每枚徽章對應一項累計成就；達到門檻即解鎖該階（Ⅰ～Ⅳ），階數越高加成越大。徽章圖放在 assets/badge/<id>.png（缺圖時顯示表情符號）。
-// tiers：[門檻, 加成]；fx：atk 攻擊力%、crit 爆擊率（加算）、hp 血量上限%、spd 移動速度%
-const BADGE_SLOTS = 3, BADGE_ROMAN = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ'], BADGE_FXN = { atk: '攻擊力', crit: '爆擊率', hp: '血量上限', spd: '移動速度' };
-const BADGE_CAP = { atk: 0.10, crit: 0.04, hp: 0.10, spd: 0.06 };   // 各項加成的總上限（多枚徽章疊加也不會超過）；單次升級一級約等於攻擊 +50% 底值、血量 +20、速度 +10%，徽章只做小幅補強
+// 13 枚徽章，各有一種獨一無二的能力；達到累計門檻即解鎖該階。圖放 assets/badge/<id>.png（缺圖時顯示表情符號）。
+// tiers：[門檻, 效果值]（比例用小數；折扣＝減少的比例；羈絆上限、子彈數為整數）。PK 對戰一律不套用。
+const BADGE_SLOTS = 3, BADGE_ROMAN = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ', 'Ⅷ', 'Ⅸ'];
+const bPct = v => (Math.round(v * 1000) / 10) + '%', bFold = v => (Math.round((1 - v) * 100) / 10) + ' 折';
+const BADGE_FX = {
+    atk: v => `攻擊力 +${bPct(v)}`, hp: v => `血量 +${bPct(v)}`, crit: v => `爆擊率 +${bPct(v)}`, spd: v => `移動速度 +${bPct(v)}`, arm: v => `裝甲（減傷）${bPct(v)}`,
+    dmoff: v => `暗物質花費 ${bFold(v)}`, dmg: v => `暗物質獲得 +${bPct(v)}`, gxoff: v => `銀河幣花費 ${bFold(v)}`, gxg: v => `銀河幣獲得 +${bPct(v)}`,
+    bond: v => `每日羈絆上限 +${v}`, res: v => `救援隊友時回復 ${bPct(v)} 血量`, fe: v => `友情能量累積 +${bPct(v)}`, bx: v => `子彈數 +${v} 發`,
+};
 const BADGES = [
-    { id: 'cast', name: '成語大師', ico: '📜', fx: 'atk', desc: '戰鬥中發動成語累計', u: '次', val: p => p.totalCasts | 0, tiers: [[100, 0.01], [1000, 0.02], [5000, 0.04], [20000, 0.06]] },
-    { id: 'kill', name: '獵殺者', ico: '🎯', fx: 'crit', desc: '擊毀敵機累計', u: '架', val: p => p.totalKills | 0, tiers: [[300, 0.005], [3000, 0.01], [20000, 0.02]] },
-    { id: 'boss', name: '屠王者', ico: '🐲', fx: 'hp', desc: '擊敗 Boss 累計', u: '次', val: p => p.bossKills | 0, tiers: [[5, 0.02], [30, 0.04], [150, 0.06]] },
-    { id: 'pkgame', name: '對決新星', ico: '⚔️', fx: 'spd', desc: '與好友 PK 累計', u: '場', val: p => (p.pkWins | 0) + (p.pkLosses | 0), tiers: [[3, 0.01], [30, 0.02], [100, 0.04]] },
-    { id: 'pkwin', name: '常勝將軍', ico: '🏆', fx: 'atk', desc: 'PK 勝場累計', u: '勝', val: p => p.pkWins | 0, tiers: [[5, 0.01], [30, 0.02], [100, 0.04]] },
-    { id: 'dm', name: '暗物質收藏家', ico: '🔮', fx: 'hp', desc: '累積獲得暗物質', u: 'DM', val: p => p.totalDM | 0, tiers: [[2000, 0.02], [20000, 0.04], [200000, 0.06]] },
-    { id: 'spentdm', name: '揮金大亨', ico: '💎', fx: 'spd', desc: '累積花費暗物質', u: 'DM', val: p => p.spentDM | 0, tiers: [[2000, 0.01], [20000, 0.02], [200000, 0.03]] },
-    { id: 'galaxy', name: '銀河探險家', ico: '🌌', fx: 'crit', desc: '累積獲得銀河幣', u: '枚', val: p => p.totalGalaxy | 0, tiers: [[100, 0.005], [1000, 0.01], [5000, 0.015]] },
-    { id: 'spentgal', name: '銀河商人', ico: '⚖️', fx: 'hp', desc: '累積花費銀河幣', u: '枚', val: p => p.spentGalaxy | 0, tiers: [[100, 0.02], [1000, 0.04], [5000, 0.06]] },
-    { id: 'twin', name: '雙星羈絆', ico: '✦', fx: 'crit', desc: '累積獲得雙星幣', u: '枚', val: p => p.totalTwin | 0, tiers: [[50, 0.005], [500, 0.01], [3000, 0.02]] },
-    { id: 'coopclr', name: '同心協力', ico: '🤝', fx: 'atk', desc: '多人闖關通關累計', u: '次', val: p => p.coopClears | 0, tiers: [[1, 0.01], [10, 0.02], [50, 0.03]] },
-    { id: 'twinclr', name: '雙星傳說', ico: '🌟', fx: 'atk', desc: '雙星挑戰通關累計', u: '次', val: p => p.twinClears | 0, tiers: [[1, 0.01], [5, 0.02], [20, 0.04]] },
-    { id: 'sortie', name: '資深飛行員', ico: '🛩️', fx: 'spd', desc: '出擊累計', u: '次', val: p => Object.values(p.shipUse || {}).reduce((a, b) => a + (b | 0), 0), tiers: [[10, 0.01], [100, 0.02], [500, 0.03]] },
+    { id: 'cast', name: '成語大師', ico: '📜', fx: 'atk', desc: '發動成語累計', u: '次', val: p => p.totalCasts | 0, tiers: [[100, 0.01], [1000, 0.02], [5000, 0.04], [20000, 0.06]], cn: '該局需擊敗過 Boss 才計入' },
+    { id: 'kill', name: '獵殺者', ico: '🎯', fx: 'hp', desc: '擊毀敵機累計', u: '架', val: p => p.totalKills | 0, tiers: [[1000, 0.02], [10000, 0.05], [50000, 0.08]], cn: '該局需擊敗過 Boss 才計入' },
+    { id: 'boss', name: '屠王者', ico: '🐲', fx: 'crit', desc: '擊敗 Boss 累計', u: '次', val: p => p.bossKills | 0, tiers: [[5, 0.01], [30, 0.02], [150, 0.03]] },
+    { id: 'pkgame', name: '對決新星', ico: '⚔️', fx: 'spd', desc: '與好友 PK 累計', u: '場', val: p => (p.pkWins | 0) + (p.pkLosses | 0), tiers: [[3, 0.02], [30, 0.04], [100, 0.06]], cn: '對戰需滿 60 秒才計入' },
+    { id: 'pkwin', name: '常勝將軍', ico: '🏆', fx: 'arm', desc: 'PK 勝場累計', u: '勝', val: p => p.pkWins | 0, tiers: [[5, 0.02], [30, 0.035], [100, 0.05]], cn: '對戰需滿 60 秒才計入' },
+    { id: 'dm', name: '暗物質大師', ico: '🔮', fx: 'dmoff', desc: '累積獲得暗物質', u: 'DM', val: p => p.totalDM | 0, tiers: [[3000, 0.05], [30000, 0.10], [150000, 0.15], [500000, 0.20]], note: '升級、商店購買適用' },
+    { id: 'spentdm', name: '揮金大亨', ico: '💎', fx: 'dmg', desc: '累積花費暗物質', u: 'DM', val: p => p.spentDM | 0, tiers: [[2000, 0.02], [20000, 0.05], [150000, 0.08]] },
+    { id: 'galaxy', name: '銀河探險家', ico: '🌌', fx: 'gxoff', desc: '累積獲得銀河幣', u: '枚', val: p => p.totalGalaxy | 0, tiers: [[300, 0.05], [2000, 0.10], [6000, 0.15], [15000, 0.20]], note: '突破適用' },
+    { id: 'spentgal', name: '銀河商人', ico: '⚖️', fx: 'gxg', desc: '累積花費銀河幣', u: '枚', val: p => p.spentGalaxy | 0, tiers: [[600, 0.02], [3000, 0.05], [10000, 0.08]], note: '多人闖關結算' },
+    { id: 'twin', name: '雙星羈絆', ico: '✦', fx: 'bond', desc: '累積獲得雙星幣', u: '枚', val: p => p.totalTwin | 0, tiers: [[50, 1], [300, 2], [1000, 3], [3000, 4]], note: '每天可多累積的羈絆值' },
+    { id: 'coopclr', name: '同心協力', ico: '🤝', fx: 'res', desc: '多人闖關通關累計', u: '次', val: p => p.coopClears | 0, tiers: [[1, 0.02], [3, 0.03], [6, 0.04], [10, 0.05], [15, 0.06], [22, 0.07], [30, 0.08], [40, 0.09], [50, 0.10]], note: '以最大血量計算', cn: '該場需有擊敗 Boss 紀錄才計入' },
+    { id: 'twinclr', name: '雙星傳說', ico: '🌟', fx: 'fe', desc: '發動友情攻擊累計', u: '次', val: p => p.feCasts | 0, tiers: [[3, 0.03], [15, 0.06], [50, 0.10]], note: '雙星挑戰', cn: '該場需有擊敗 Boss 紀錄才計入' },
+    { id: 'sortie', name: '資深飛行員', ico: '🛩️', fx: 'bx', desc: '最終關（9／18／27）無傷通關', u: '次', val: p => p.flawless | 0, tiers: [[3, 1], [10, 2], [25, 3]], note: '火力覆蓋滿級時生效', cn: '被擊中就不計；隊伍有環陣號不計次數；需有擊敗 Boss 紀錄' },
 ];
+const bdgOk = res => !!(res && Array.isArray(res.clr) && res.clr.length > 0);   // 防刷：多人闖關要有擊敗 Boss 的紀錄，這場才會累計徽章成就
 function badgeTier(b, p) { const v = b.val(p || {}); let t = 0; b.tiers.forEach((x, i) => { if (v >= x[0]) t = i + 1; }); return t; }
 function badgeEquipped(p) { return (p && Array.isArray(p.bdg) ? p.bdg : []).filter((id, i, a) => a.indexOf(id) === i && BADGES.some(b => b.id === id)).slice(0, BADGE_SLOTS); }
-function badgeFxOf(p) {   // 已裝載徽章的加成總和（只算已解鎖的階數）
-    const fx = { atk: 0, crit: 0, hp: 0, spd: 0 };
+function badgeFxOf(p) {   // 已裝載徽章的效果總和（只算已解鎖的階數；每枚徽章效果不重複，所以不會疊加）
+    const fx = { atk: 0, hp: 0, crit: 0, spd: 0, arm: 0, dmoff: 0, dmg: 0, gxoff: 0, gxg: 0, bond: 0, res: 0, fe: 0, bx: 0 };
     badgeEquipped(p).forEach(id => { const b = BADGES.find(x => x.id === id), t = b ? badgeTier(b, p) : 0; if (t > 0) fx[b.fx] += b.tiers[t - 1][1]; });
-    Object.keys(fx).forEach(k => { fx[k] = Math.min(fx[k], BADGE_CAP[k]); });   // 疊加後再套上限
     return fx;
 }
-const badgePct = v => '+' + (Math.round(v * 1000) / 10) + '%';
-function badgeIcon(b, tier, size) {   // 圖放 assets/badge/<id>.png；載入失敗就顯示表情符號
-    return `<span class="bdg t${tier} ${tier ? '' : 'lock'}" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.5)}px"><i>${b.ico}</i><img src="assets/badge/${b.id}.png" alt="" style="display:none" onload="this.style.display='block';this.previousElementSibling.style.display='none'" onerror="this.remove()"></span>`;
+function badgeIcon(b, tier, size) {   // 圖放 assets/badge/<id>.png；載入失敗就顯示表情符號；邊框顏色依「階數／總階數」分四級
+    const c = tier ? Math.min(4, Math.ceil(tier * 4 / b.tiers.length)) : 0;
+    return `<span class="bdg t${c} ${tier ? '' : 'lock'}" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.5)}px"><i>${b.ico}</i><img src="assets/badge/${b.id}.png" alt="" style="display:none" onload="this.style.display='block';this.previousElementSibling.style.display='none'" onerror="this.remove()"></span>`;
 }
 const AID_NEED = 300, AID_TIME = 20, AID_DMG = 2, AID_CRIT = 0.1, AID_HP = 0.1;   // 助力號：攻擊累積 300 次能量滿 → 20 秒增益（攻擊 ×2、爆擊 +10%、血量上限 +10%）
 const SKINS = SHIPS;
@@ -644,17 +661,17 @@ const COV_INFO = {
     snipe: ['狙擊鎖定', '機身左右各有一門低威力附炮往前射擊（足以打掉字卡方塊）。主火力是狙擊：停留不動讓瞄準星蓄滿即鎖定發射，同時鎖定目標數 1 → 2（2 級）→ 3（4 級），優先順序 Boss → 敵機 → 字卡。突破：每層再多鎖定 1 個目標（最多 6 個）。'],
     ring: ['全向火網', '子彈平均分配在圓周各方向，發射方向數＝火力覆蓋等級：1 級以下只射正前方、2 級＝前後、3 級＝三等分、4 級＝上下左右……滿級 16 個方向同時放射（突破：每層再 +1 個方向，最多 19 個）；但單發威力低於其他戰機。']
 };
-function patternShots(S, lv, solo) {   // solo：沒有狙擊系統可用的場合（僚機、PK），暗殺號改多射一發正面主炮
+function patternShots(S, lv, solo, xb) {   // solo：沒有狙擊系統可用的場合（僚機、PK），暗殺號改多射一發正面主炮
     lv = Math.max(0, lv || 0); const out = [], add = (a, o = 0, rs = 1, dm = 1) => out.push({ a, o, rs, dm }), both = (a, o = 0) => { add(-a, -o); add(a, o); };
     // 銀河幣突破：有效等級超出該機種火力覆蓋上限的部分＝突破層數（突破只在滿級後才能買，所以不會誤判），每層讓彈數上限 +1 發
-    const bx = S && S.cap ? Math.max(0, Math.min(XMAX, Math.floor(lv - S.cap.cov))) : 0, lv0 = lv; if (bx) lv = S.cap.cov;
+    const bx0 = S && S.cap ? Math.max(0, Math.min(XMAX, Math.floor(lv - S.cap.cov))) : 0, lv0 = lv, xe = (xb > 0 && S && S.cap && lv >= S.cap.cov) ? Math.max(0, Math.min(xb | 0, XMAX - bx0)) : 0, bx = bx0 + xe; if (bx) lv = S.cap.cov;   // xb：徽章加的子彈數（等同突破層數，只在火力覆蓋滿級時生效，與突破合計最多 +3）
     const spread = (n, da, dox) => { for (let i = 0; i < n; i++) { const p = i - (n - 1) / 2; add(da * p, dox * p); } };   // 把 n 發左右對稱均分
     switch (S && S.pat) {
         case 'fan': if (bx) { spread(7 + bx, 0.15, 10); break; } { add(0); const k = Math.min(3, Math.floor(lv / 2)); for (let i = 1; i <= k; i++) both(0.15 * i, 10 * i + 5); break; }
         case 'twin': { const n = 1 + Math.floor(lv / 2) + bx; for (let i = 0; i < n; i++) add(0, (i - (n - 1) / 2) * 11); break; }
         case 'focus': if (bx) { spread(5 + bx, 0.05, 6); break; } { add(0); const k = Math.min(2, Math.floor(lv / 2)); for (let i = 1; i <= k; i++) both(0.05 * i, 6 * i); break; }
         case 'wide': add(0); if (lv >= 1) both(0.18, 14); if (lv >= 3) both(1.35, 24); if (lv >= 5) both(1.95, 24); if (bx >= 1) add(Math.PI); if (bx >= 2) add(0.77, 18); if (bx >= 3) add(-0.77, -18); break;   // 突破：依序補上正後方、右前斜、左前斜各 1 發
-        case 'big': add(0, 0, 1 + 0.12 * lv0); break;   // 巨型單發沒有「發數」，突破＝子彈繼續變大（每層 +12%）
+        case 'big': add(0, 0, 1 + 0.12 * (lv0 + xe)); break;   // 巨型單發沒有「發數」，突破＝子彈繼續變大（每層 +12%）
         case 'lane': { const n = 1 + Math.floor(lv / 2) + bx, gap = bx ? 22 : 24; for (let i = 0; i < n; i++) add(0, (i - (n - 1) / 2) * gap); break; }
         case 'snipe': add(0, -20, 0.8, SNIPE_SIDE_DM); add(0, 20, 0.8, SNIPE_SIDE_DM); if (solo) add(0); break;   // 附炮：左右兩側往前，威力很低
         case 'ring': { const n = Math.max(1, Math.min(16, Math.floor(lv))) + bx; for (let i = 0; i < n; i++) add(i / n * Math.PI * 2); break; }   // 環陣號：發射方向數＝火力覆蓋等級（最多 16），平均分佈圓周：2 級＝前後、4 級＝上下左右…
@@ -1439,17 +1456,27 @@ class Game {
         const S = this.ship(id), E = k => this.lvOf(id, k), stormX = S.pat === 'focus' ? this.xOf(id, 'rate') : 0;   // 連射號射速已逼近間隔下限：射速突破不再加快，改成讓子彈變長
         return { len: stormX * STORM_LEN, dmg: S.dmg * (1 + 0.5 * E('dmg')), iv: Math.max(55, S.int * Math.pow(0.92, E('rate') - stormX)), hp: S.hp + 20 * E('hp'), spd: S.spd * (1 + 0.10 * E('spd')), pen: E('pen'), crit: Math.min(0.95, CRIT_BASE + ((S.critMax || 0.5) - CRIT_BASE) * E('crit') / S.cap.crit) };
     }
-    badgeSt(st) {   // 套用已裝載徽章的加成（PK 對戰與免登入單機不套用，維持公平）
+    badgeSt(st) {   // 攻擊／血量／爆擊／移速徽章（PK 對戰與免登入單機不套用）
         let p = null; try { p = online.profile; } catch (e) {}
         if (!p || this.freeMode || this._pkFleet || this.pkMode) return st;
         const fx = badgeFxOf(p); if (!(fx.atk || fx.crit || fx.hp || fx.spd)) return st;
         return Object.assign({}, st, { dmg: st.dmg * (1 + fx.atk), hp: Math.round(st.hp * (1 + fx.hp)), spd: st.spd * (1 + fx.spd), crit: Math.min(0.95, st.crit + fx.crit) });
     }
+    badgeFields() {   // 戰鬥與商店會用到的其他徽章效果（PK 對戰與免登入單機一律為 0）
+        const z = { bdgArm: 0, bdgBx: 0, bdgRes: 0, bdgFe: 0, bdgDm: 0, bdgGx: 0, bdgDmG: 0, bdgGxG: 0 };
+        let p = null; try { p = online.profile; } catch (e) {}
+        if (!p || this.freeMode || this._pkFleet || this.pkMode) return z;
+        const f = badgeFxOf(p);
+        return { bdgArm: f.arm, bdgBx: f.bx | 0, bdgRes: f.res, bdgFe: f.fe, bdgDm: f.dmoff, bdgGx: f.gxoff, bdgDmG: f.dmg, bdgGxG: f.gxg };
+    }
+    badgeBd() { const f = this.badgeFields(); return { a: f.bdgArm, x: f.bdgBx, r: f.bdgRes, f: f.bdgFe }; }   // 多人闖關：隨戰機資料送給主控端模擬
+    dmc(c, tc) { const d = tc ? 0 : this.badgeFields().bdgDm; return (!(c > 0) || !(d > 0)) ? c : Math.max(1, Math.round(c * (1 - d))); }   // 暗物質花費折扣（雙星幣商品不打折）
+    gxc(c) { const d = this.badgeFields().bdgGx; return (!(c > 0) || !(d > 0)) ? c : Math.max(1, Math.round(c * (1 - d))); }   // 銀河幣花費折扣
     applyUpgrades() {
         this.aidBuff = null; this.aidE = 0;
         const S = this.ship(), st = this.badgeSt(this.statsOf(S.id));
         this.st = { dmg: st.dmg, interval: st.iv, pen: st.pen, crit: st.crit, len: st.len || 0 }; this.maxHp = st.hp; this.player.speed = st.spd; this.player.radius = S.r;
-        this.weaponLvl = this.lvOf(S.id, 'dmg'); this.covLv = this.lvOf(S.id, 'cov'); this.skin = SHIPS.indexOf(S);
+        this.weaponLvl = this.lvOf(S.id, 'dmg'); this.covLv = this.lvOf(S.id, 'cov'); this.skin = SHIPS.indexOf(S); Object.assign(this, this.badgeFields());
     }
         summonAllies() {   // 呼叫友軍：已擁有（不含目前出戰）的戰機；若沒有其他戰機，派出基礎僚機
         if (this.coopMode && this.coopAl && this.coopAl.length) {   // 多人闖關（同機／連線）：固定 2 名友軍，以「發動者自己」的戰艦為準（見 coop.allyPacks）；不足 2 艘其他戰艦就補 1 級星藍號
@@ -1926,7 +1953,7 @@ class Game {
         if (d > L) { t.x = this.player.pos.x + ex / d * L; t.y = this.player.pos.y + ey / d * L; }
     }
     clearSafe() { return this.clearT > 0 || this.gameState === 'TRANSITION' || !!(this.boss && this.boss.hp <= 0); }   // 區塊／關卡已清除（含 Boss 倒下的那一幀）：不會再受到任何傷害，避免「通關卻陣亡」
-    hurt(n) { if (this.clearSafe()) return; if (this.shield > 0) { const a = Math.min(this.shield, n); this.shield -= a; n -= a; } this.hp -= n; }
+    hurt(n) { if (this.clearSafe()) return; this.hit9 = true; if (this.bdgArm > 0 && !this.pkMode) n *= 1 - this.bdgArm; if (this.shield > 0) { const a = Math.min(this.shield, n); this.shield -= a; n -= a; } this.hp -= n; }
     shieldOf(e) {
         if (e.maxShield === undefined) {
             const k = e === this.boss ? bossMods(e.stage, e.type).shield : (e.type === 'TANK' ? 0.4 : e.type === 'GUARD' ? 0.6 : (e.type === 'FIGHTER' && this.currentStage >= 4 ? 0.25 : 0));
@@ -1958,7 +1985,7 @@ class Game {
         const sn = this.snipe, P = this.player, need = this.snipeNeedOf(this.shipId);
         const mv = sn.px === undefined ? 0 : Math.hypot(P.pos.x - sn.px, P.pos.y - sn.py) / Math.max(dt, 0.001); sn.px = P.pos.x; sn.py = P.pos.y;
         sn.fx.forEach(f => f.t += dt); sn.fx = sn.fx.filter(f => f.t < 0.22);
-        sn.t = this.snipePick(this.pkMode ? 1 : snipeN(this.covLv));
+        sn.t = this.snipePick(this.pkMode ? 1 : snipeN(this.covLv + ((this.bdgBx | 0) && this.covLv >= SHIPS.find(x => x.pat === 'snipe').cap.cov ? this.bdgBx : 0)));
         if (!sn.t.length) sn.c = Math.max(0, sn.c - dt / need);
         else if (mv > 25) sn.c = Math.max(0, sn.c - 2 * dt / need);   // 移動：瞄準星快速退散，要停下來才會蓄滿
         else sn.c = Math.min(1, sn.c + dt / need);
@@ -2121,9 +2148,9 @@ class Game {
     }
     doEquip(id) { this.closeDlg(); if (!this.fleet[id] || !this.fleet[id].own) return; this.shipId = id; this.applyUpgrades(); this.save(); this.keepScroll(() => this.renderHangar()); }
     upgrade(id, k) {
-        const S = this.ship(id), L = this.fleet[id], cost = upgradeCost(L[k]);
+        const S = this.ship(id), L = this.fleet[id], cost = this.dmc(upgradeCost(L[k]), S.tc);
         if (L.own && L[k] >= S.cap[k]) {   // 已達上限：改用銀河幣「突破」（每項最多 +3 級）
-            const X = (L.x = L.x || {}), n = X[k] || 0, c = xCost(n); if (n >= XMAX || this.galaxy < c) return;
+            const X = (L.x = L.x || {}), n = X[k] || 0, c = this.gxc(xCost(n)); if (n >= XMAX || this.galaxy < c) return;
             this.galaxy -= c; X[k] = n + 1; this.applyUpgrades(); sfx.playUpgradeOk(); this.save(); this.keepScroll(() => this.renderHangar());
             this.upToast(`${S.name}「${STAT_KEYS.find(x => x[0] === k)[1]}」突破成功！${S.cap[k]}+${X[k]}/${S.cap[k]}`); return;
         }
@@ -2196,7 +2223,7 @@ class Game {
             const F = this.fleet[S.id], st = this.statsOf(S.id), own = F.own;
             const val = { dmg: Math.round(st.dmg * SHOW), rate: (1000 / st.iv).toFixed(1) + '/秒' + (st.len ? '・彈長+' + st.len : ''), hp: Math.round(st.hp * SHOW), spd: Math.round(st.spd), pen: st.pen, crit: Math.round(st.crit * 100) + '%', cov: covLabel(S, this.lvOf(S.id, 'cov')) };
             const rows = KS.map(([k, n], j) => {
-                const lv = F[k], max = S.cap[k], cost = upgradeCost(lv), cur = S.tc ? (this.twinCoins | 0) : this.darkMatter, full = lv >= max, x = this.xOf(S.id, k), xmax = x >= XMAX, xc = xCost(x);
+                const lv = F[k], max = S.cap[k], cost = this.dmc(upgradeCost(lv), S.tc), cur = S.tc ? (this.twinCoins | 0) : this.darkMatter, full = lv >= max, x = this.xOf(S.id, k), xmax = x >= XMAX, xc = this.gxc(xCost(x));
                 const lab = x > 0 ? `${max}+${x}/${max}` : `${lv}/${max}`;   // 目前等級／等級上限；突破後為「上限＋突破級數／上限」
                 const btn = !full ? `<button ${cur < cost ? 'disabled' : ''} ${S.tc ? 'style="color:#7dffb0;border-color:#7dffb0" title="用雙星幣升級"' : ''} onclick="event.stopPropagation();game.upgrade('${S.id}','${k}')">${cost}${S.tc ? '雙' : ''}</button>`
                     : xmax ? `<button disabled style="color:#ffd700">MAX+${XMAX}</button>`
@@ -2206,7 +2233,7 @@ class Game {
             const img = S.id === 'star' ? 'assets/player.png' : `assets/ship_${S.id}.png`;
             return `<div class="card ${i === this.hIdx ? 'sel' : ''} ${S.id === this.shipId ? 'eq' : ''} ${own ? '' : 'locked'}" onclick="game.hSel(${i})">
                 <img src="${img}" onerror="this.style.visibility='hidden'"><h3 style="color:${S.c};">${S.name}</h3><div style="font-size:0.8rem;color:#aaa;">${S.role}　等級上限 火${S.cap.dmg}/速${S.cap.rate}/甲${S.cap.hp}/動${S.cap.spd}/穿${S.cap.pen}/爆${S.cap.crit}/覆${S.cap.cov}</div>
-                ${own ? rows : `<div class="st" style="color:var(--neon-gold);">尚未擁有・軍械商店 ${S.price} ${S.tc ? '雙星幣' : 'DM'}</div>${rows}`}</div>`;
+                ${own ? rows : `<div class="st" style="color:var(--neon-gold);">尚未擁有・軍械商店 ${S.tc ? S.price : this.dmc(S.price)} ${S.tc ? '雙星幣' : 'DM'}</div>${rows}`}</div>`;
         }).join('');
         this.uiLayer.innerHTML = `
             <div class="menu-overlay" style="width:min(96vw,1100px);max-width:none;">
@@ -2223,14 +2250,14 @@ class Game {
     shopRows() {
         const rows = [];
         SHIPS.forEach(X => {
-            const o = this.fleet[X.id].own, c = X.cap, tc = !!X.tc;
-            rows.push({ t: `${X.name}｜${X.role}`, img: X.id === 'star' ? 'assets/player.png' : 'assets/ship_' + X.id + '.png', c: X.c, dis: o || (tc ? (this.twinCoins | 0) : this.darkMatter) < X.price,
-                sub: `${o ? '已擁有（到「戰機管理」升級／出戰）' : X.price + (tc ? ' 雙星幣' : ' DM')}・上限 火${c.dmg} 速${c.rate} 甲${c.hp} 動${c.spd} 穿${c.pen} 爆${c.crit} 覆${c.cov}`,
-                run: () => { if (tc) this.twinCoins = (this.twinCoins | 0) - X.price; else this.darkMatter -= X.price; this.fleet[X.id].own = true; } });
+            const o = this.fleet[X.id].own, c = X.cap, tc = !!X.tc, pr = tc ? X.price : this.dmc(X.price);
+            rows.push({ t: `${X.name}｜${X.role}`, img: X.id === 'star' ? 'assets/player.png' : 'assets/ship_' + X.id + '.png', c: X.c, dis: o || (tc ? (this.twinCoins | 0) : this.darkMatter) < pr,
+                sub: `${o ? '已擁有（到「戰機管理」升級／出戰）' : pr + (tc ? ' 雙星幣' : ' DM')}・上限 火${c.dmg} 速${c.rate} 甲${c.hp} 動${c.spd} 穿${c.pen} 爆${c.crit} 覆${c.cov}`,
+                run: () => { if (tc) this.twinCoins = (this.twinCoins | 0) - X.price; else this.darkMatter -= pr; this.fleet[X.id].own = true; } });
         });
-        [['成語列', '同時收集的成語數', this.maxSlots, 6, SLOT_COST[this.maxSlots - 1] || 0, () => { this.maxSlots++; this.fillEmptySlots(); }, 'slots'],
-         ['磁吸字塊', '字塊自動吸附範圍（Lv1 只吸身邊約 1 格，Lv10 吸全螢幕）', this.magnetLvl, MAGNET_MAX, MAGNET_COST[this.magnetLvl] || 0, () => this.magnetLvl++, 'magnet'],
-         ['暗物質回收', '暗物質獲得 +20%', this.dmLvl, 5, DMREC_COST[this.dmLvl] || 0, () => this.dmLvl++, 'dm']].forEach(([n, d, lv, max, cost, f, ic]) => {
+        [['成語列', '同時收集的成語數', this.maxSlots, 6, this.dmc(SLOT_COST[this.maxSlots - 1] || 0), () => { this.maxSlots++; this.fillEmptySlots(); }, 'slots'],
+         ['磁吸字塊', '字塊自動吸附範圍（Lv1 只吸身邊約 1 格，Lv10 吸全螢幕）', this.magnetLvl, MAGNET_MAX, this.dmc(MAGNET_COST[this.magnetLvl] || 0), () => this.magnetLvl++, 'magnet'],
+         ['暗物質回收', '暗物質獲得 +20%', this.dmLvl, 5, this.dmc(DMREC_COST[this.dmLvl] || 0), () => this.dmLvl++, 'dm']].forEach(([n, d, lv, max, cost, f, ic]) => {
             rows.push({ t: `${n} Lv.${lv}/${max}`, svg: SHOP_ICONS[ic], dis: lv >= max || this.darkMatter < cost, sub: lv >= max ? '已滿級' : `${d}・${cost} DM`, run: () => { this.darkMatter -= cost; f(); } });
         });
         return rows;
@@ -2284,6 +2311,7 @@ class Game {
     }
 
     resetStage() {
+        if (this.currentStage !== 9 || this.currentSub === 1) this.hit9 = false;   // 最終關（第 9 關）從第一小關開始算「無傷」
         this.texts.pool.forEach(t => { t.active = false; });   // 清掉上一局殘留的浮動文字（例如多人闖關的「XX 已倒下」）
         this.boss = null; this.clearT = 0; this.bossSumT = 0; if (this.currentSub === 1) { this.stageStart = this.runClock || 0; this.stageStartFor = this.currentStage; }
         this.enemies = []; this.idiomBlocks = []; this.charItems = [];
@@ -2424,7 +2452,7 @@ class Game {
     }
 
     showFloatText(text, x, y, color = "#fff") { const t = this.texts.get(); t.pos = new Vec2(x, y); t.text = text; t.color = color; t.life = 1.5; }
-    dropDarkMatter(x, y, amount) { amount = Math.max(1, Math.round(amount * (1 + 0.2 * this.dmLvl) * (1 + 0.25 * (this.currentStage - 1)) * DM_RATE)); this.runDM = (this.runDM || 0) + amount; this.idleGain = (this.idleGain || 0) + amount; this.burst(x, y, amount >= 20 ? 18 : 4); this.darkMatter += amount; this.showFloatText(`+${amount} DM`, x, y, "#b026ff"); this.updateHUD(); }
+    dropDarkMatter(x, y, amount) { amount = Math.max(1, Math.round(amount * (1 + 0.2 * this.dmLvl) * (1 + (this.bdgDmG || 0)) * (1 + 0.25 * (this.currentStage - 1)) * DM_RATE)); this.runDM = (this.runDM || 0) + amount; this.idleGain = (this.idleGain || 0) + amount; this.burst(x, y, amount >= 20 ? 18 : 4); this.darkMatter += amount; this.showFloatText(`+${amount} DM`, x, y, "#b026ff"); this.updateHUD(); }
 
     updateHUD() {
         if(this.gameState !== 'PLAYING' && this.gameState !== 'TRANSITION') return;
@@ -2461,7 +2489,7 @@ class Game {
             if (this.isNextStage) {
                 if (this.currentStage < CONFIG.MAX_STAGES) { this.currentStage++; this.currentSub = 1; } 
                 else if (this.currentStage === 8) { this.currentStage = 9; this.currentSub = 1; } 
-                else { this.setState('VICTORY'); return; }
+                else { try { if (online.profile && !this.freeMode && !this.pkMode && this.currentStage === 9 && !this.hit9 && this.shipId !== 'nova') { online.stat('flawless', 1); toast('🛩️ 最終關無傷通關！'); } } catch (e) {} this.setState('VICTORY'); return; }
             } else { this.currentSub++; }
             this.resetStage(); this.setState('PLAYING'); this.updateHUD();
         }
@@ -2604,7 +2632,7 @@ class Game {
                 b.vel = new Vec2(Math.sin(angle)*800, -Math.cos(angle)*800);
                 const AB = this.aidBuff && this.aidBuff.t > 0; b.isPlayer = true; b.damage = dmg * (dm || 1) * (AB ? AID_DMG : 1); b.pen = this.st.pen; b.crit = Math.min(1, this.st.crit + (AB ? AID_CRIT : 0)); b.turn = 0; b.target = null; styleBullet(b, b.damage); if (rs && rs !== 1) b.radius *= rs; b.pierce = !!SKINS[this.skin].pierce; b.sid = this.shipId; b.len = this.st.len || 0; bigify(b); b.homing = this.missileTimer > 0 || b.sid === 'wind' || (b.pierce && !this.pkMode && ((this._lanceN = (this._lanceN || 0) + 1) % 2 === 0));   // 穿甲號：每兩發有一發會自動追蹤（追蹤導彈道具期間則全部追蹤）
             };
-            const shots = patternShots(SKINS[this.skin], this.covLv);   // 依戰機的火力覆蓋等級決定彈道
+            const shots = patternShots(SKINS[this.skin], this.covLv, false, this.pkMode ? 0 : this.bdgBx);   // 依戰機的火力覆蓋等級決定彈道
             shots.forEach(sh => shootBullet(sh.o, sh.a, sh.rs, sh.dm));
             if (this.player.spreadFire > 0) [[-15, -0.15], [15, 0.15], [-25, -0.3], [25, 0.3], [-35, -0.45], [35, 0.45]].forEach(([o, a]) => { if (!shots.some(sh => Math.abs(sh.a - a) < 0.02)) shootBullet(o, a); });   // 散射道具：額外加開扇形
             this.player.lastShoot = Date.now(); if (!this._silent) sfx.playShoot(this.player.spreadFire > 0 ? 2 : this.player.rapidFire > 0 ? 1 : 0);
@@ -3591,7 +3619,7 @@ const online = window.online = {
     readMirror() { try { return JSON.parse(localStorage.getItem(MIRROR) || 'null'); } catch (e) { return null; } },
     writeMirror() {
         const uid = this.user ? this.user.uid : this.offlineUid; if (!uid || !this.profile) return;
-        const keys = ['bestScore', 'totalDM', 'spentDM', 'pkWins', 'pkLosses', 'bestClearMs', 'clearAt', 'clearKey', 'tutorialDone', 'bsDay', 'bsItem', 'shipUse', 'topShip', 'clearShip', 'totalGalaxy', 'spentGalaxy', 'totalTwin', 'spentTwin', 'totalCasts', 'totalKills', 'bossKills', 'coopClears', 'twinClears', 'bdg', 'galaxy', 'cl', 'cClearMs', 'cClearKey', 'cClearShip', 'cClearMates', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap(n => ['s' + n + 'Ms', 's' + n + 'Key', 's' + n + 'Ship', 'c' + n + 'Ms', 'c' + n + 'Key', 'c' + n + 'Ship', 'c' + n + 'Mates'])], pr = {}; keys.forEach(k => { if (this.profile[k] !== undefined) pr[k] = this.profile[k]; });
+        const keys = ['bestScore', 'totalDM', 'spentDM', 'pkWins', 'pkLosses', 'bestClearMs', 'clearAt', 'clearKey', 'tutorialDone', 'bsDay', 'bsItem', 'shipUse', 'topShip', 'clearShip', 'totalGalaxy', 'spentGalaxy', 'totalTwin', 'spentTwin', 'totalCasts', 'totalKills', 'bossKills', 'coopClears', 'twinClears', 'flawless', 'feCasts', 'bdg', 'galaxy', 'cl', 'cClearMs', 'cClearKey', 'cClearShip', 'cClearMates', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap(n => ['s' + n + 'Ms', 's' + n + 'Key', 's' + n + 'Ship', 'c' + n + 'Ms', 'c' + n + 'Key', 'c' + n + 'Ship', 'c' + n + 'Mates'])], pr = {}; keys.forEach(k => { if (this.profile[k] !== undefined) pr[k] = this.profile[k]; });
         let sv = null; try { sv = JSON.parse(localStorage.getItem(SAVEKEY) || 'null'); } catch (e) {}
         try { localStorage.setItem(MIRROR, JSON.stringify({ uid, username: this.profile.username, name: this.profile.name, profile: pr, save: sv, dirty: !!(this.offline || this._dirty), updatedAt: Date.now() })); } catch (e) {}
     },
@@ -3673,7 +3701,8 @@ const online = window.online = {
         { const use = this.profile.shipUse = Object.assign({}, this.profile.shipUse), sid = G.shipId; use[sid] = (use[sid] || 0) + 1; this.profile.topShip = this.topShip(this.profile); }
         {   // 徽章用的累計：成語次數、擊毀數、Boss 數（每局結算一次）
             const P = this.profile, bf = BADGES.map(b => badgeTier(b, P));
-            P.totalCasts = (P.totalCasts || 0) + (G.runCasts | 0); P.totalKills = (P.totalKills || 0) + (G.runKills | 0); P.bossKills = (P.bossKills || 0) + Object.keys(G.runStageClears || {}).length;
+            const bk = Object.keys(G.runStageClears || {}).length;   // 這局擊敗 Boss 的關數；0 代表沒有擊敗 Boss 紀錄（退出或中途陣亡），成語與擊毀數不計入
+            if (bk > 0) { P.totalCasts = (P.totalCasts || 0) + (G.runCasts | 0); P.totalKills = (P.totalKills || 0) + (G.runKills | 0); P.bossKills = (P.bossKills || 0) + bk; }
             const nw = BADGES.filter((b, i) => badgeTier(b, P) > bf[i]); if (nw.length) setTimeout(() => toast('🏅 解鎖徽章：' + nw.map(b => b.name).join('、')), 600);
         }
         const score = Math.round((G.runDM || 0) * 10); this.profile.bestScore = Math.max(this.profile.bestScore || 0, score);
@@ -3748,9 +3777,9 @@ const online = window.online = {
     },
     badgeInfo(id) {
         const b = BADGES.find(x => x.id === id), p = this._bpView || this.profile || {}, box = $('bd-info'); if (!b || !box) return;
-        const v = b.val(p), t = badgeTier(b, p), nx = b.tiers[t];
-        const trs = b.tiers.map((x, i) => `<div class="tr ${t > i ? 'ok' : ''}">${BADGE_ROMAN[i + 1]}　${b.desc} ${x[0]} ${b.u} → ${BADGE_FXN[b.fx]} ${badgePct(x[1])}${t > i ? ' ✔' : ''}</div>`).join('');
-        box.innerHTML = `<div class="bdg-info"><div style="display:flex;gap:10px;align-items:center">${badgeIcon(b, t, 56)}<div><b style="color:var(--neon-gold)">${esc(b.name)} ${t ? BADGE_ROMAN[t] : '（未解鎖）'}</b><div class="muted">目前 ${v} ${b.u}${nx ? `・下一階 ${nx[0]} ${b.u}` : '・已達最高階'}</div><div>${t ? `能力：${BADGE_FXN[b.fx]} ${badgePct(b.tiers[t - 1][1])}` : '尚未獲得能力'}</div></div></div>${trs}</div>`;
+        const v = b.val(p), t = badgeTier(b, p), nx = b.tiers[t], F = BADGE_FX[b.fx];
+        const trs = b.tiers.map((x, i) => `<div class="tr ${t > i ? 'ok' : ''}">${BADGE_ROMAN[i + 1]}　${x[0]} ${b.u} → ${F(x[1])}${t > i ? ' ✔' : ''}</div>`).join('');
+        box.innerHTML = `<div class="bdg-info"><div style="display:flex;gap:10px;align-items:center">${badgeIcon(b, t, 56)}<div><b style="color:var(--neon-gold)">${esc(b.name)} ${t ? BADGE_ROMAN[t] : '（未解鎖）'}</b><div class="muted">${b.desc} ${v} ${b.u}${nx ? `／下一階 ${nx[0]}` : '（已達最高階）'}</div><div>${t ? F(b.tiers[t - 1][1]) : '尚未解鎖'}${b.note ? `<span class="muted">（${b.note}）</span>` : ''}</div>${b.cn ? `<div class="muted" style="font-size:.75rem">${b.cn}</div>` : ''}</div></div>${trs}</div>`;
         try { box.scrollIntoView({ block: 'nearest' }); } catch (e) {}
     },
     badgeToggle(id) {
@@ -3763,14 +3792,14 @@ const online = window.online = {
     },
     renderBadges() {
         const p = this.profile; if (!p) return toast('請先登入才能使用徽章');
-        this._bpView = p; const eq = badgeEquipped(p), fx = badgeFxOf(p), un = BADGES.filter(b => badgeTier(b, p) > 0).length;
+        this._bpView = p; const eq = badgeEquipped(p), un = BADGES.filter(b => badgeTier(b, p) > 0).length;
         const slots = Array.from({ length: BADGE_SLOTS }, (_, i) => { const b = BADGES.find(x => x.id === eq[i]); return b ? `<button class="bdg-slot on" onclick="online.badgeToggle('${b.id}')" title="點擊卸下">${badgeIcon(b, badgeTier(b, p), 52)}<small>${esc(b.name)}</small></button>` : '<div class="bdg-slot"><span class="muted">空欄位</span></div>'; }).join('');
-        const sum = ['atk', 'crit', 'hp', 'spd'].filter(k => fx[k] > 0).map(k => `${BADGE_FXN[k]} ${badgePct(fx[k])}${fx[k] >= BADGE_CAP[k] ? '（已達上限）' : ''}`).join('　') || '尚未裝載徽章';
+        const sum = eq.map(id => { const b = BADGES.find(x => x.id === id), t = badgeTier(b, p); return t ? BADGE_FX[b.fx](b.tiers[t - 1][1]) : ''; }).filter(Boolean).join('、') || '尚未裝載徽章';
         const list = BADGES.map(b => {
-            const t = badgeTier(b, p), v = b.val(p), nx = b.tiers[t], pv = t ? b.tiers[t - 1][0] : 0, on = eq.includes(b.id), f = nx ? Math.max(0, Math.min(1, (v - pv) / (nx[0] - pv))) : 1;
-            return `<div class="bdg-card ${t ? '' : 'lock'} ${on ? 'eq' : ''}" onclick="online.badgeInfo('${b.id}')">${badgeIcon(b, t, 50)}<div style="flex:1;min-width:0"><div class="nm"><b>${esc(b.name)}</b> ${t ? BADGE_ROMAN[t] : ''}</div><div class="muted" style="font-size:.74rem">${b.desc} ${nx ? nx[0] : b.tiers[b.tiers.length - 1][0]} ${b.u}（${v}）</div><div class="bdg-bar"><b style="width:${Math.round(f * 100)}%"></b></div><div style="font-size:.76rem">${t ? `${BADGE_FXN[b.fx]} ${badgePct(b.tiers[t - 1][1])}` : `解鎖後：${BADGE_FXN[b.fx]} ${badgePct(b.tiers[0][1])}`}</div></div><button class="sm" ${t ? '' : 'disabled'} onclick="event.stopPropagation();online.badgeToggle('${b.id}')">${on ? '卸下' : '裝載'}</button></div>`;
+            const t = badgeTier(b, p), v = b.val(p), nx = b.tiers[t], pv = t ? b.tiers[t - 1][0] : 0, on = eq.includes(b.id), F = BADGE_FX[b.fx], f = nx ? Math.max(0, Math.min(1, (v - pv) / (nx[0] - pv))) : 1;
+            return `<div class="bdg-card ${t ? '' : 'lock'} ${on ? 'eq' : ''}" onclick="online.badgeInfo('${b.id}')">${badgeIcon(b, t, 50)}<div style="flex:1;min-width:0"><div class="nm"><b>${esc(b.name)}</b> ${t ? BADGE_ROMAN[t] : ''}</div><div class="muted" style="font-size:.74rem">${b.desc} ${nx ? nx[0] : b.tiers[b.tiers.length - 1][0]} ${b.u}（${v}）</div><div class="bdg-bar"><b style="width:${Math.round(f * 100)}%"></b></div><div style="font-size:.76rem">${t ? F(b.tiers[t - 1][1]) : `解鎖後：${F(b.tiers[0][1])}`}</div></div><button class="sm" ${t ? '' : 'disabled'} onclick="event.stopPropagation();online.badgeToggle('${b.id}')">${on ? '卸下' : '裝載'}</button></div>`;
         }).join('');
-        ui(`<div class="menu-overlay" style="width:min(94vw,460px);max-height:92vh;overflow:auto"><h2 class="shop-title">成就徽章</h2><p class="muted" style="margin:0">最多裝載 ${BADGE_SLOTS} 枚・已解鎖 ${un}／${BADGES.length}・單人與多人闖關有效（PK 不套用）<br>加成上限：攻擊力 ${badgePct(BADGE_CAP.atk)}、爆擊率 ${badgePct(BADGE_CAP.crit)}、血量上限 ${badgePct(BADGE_CAP.hp)}、移動速度 ${badgePct(BADGE_CAP.spd)}</p><div class="bdg-slots">${slots}</div><p style="color:var(--neon-gold);margin:4px 0">目前加成：${sum}</p><div id="bd-info"></div><div class="bdg-list">${list}</div>${BACK}</div>`);
+        ui(`<div class="menu-overlay" style="width:min(94vw,460px);max-height:92vh;overflow:auto"><h2 class="shop-title">成就徽章</h2><p class="muted" style="margin:0">最多裝載 ${BADGE_SLOTS} 枚・已解鎖 ${un}／${BADGES.length}・PK 對戰不套用</p><div class="bdg-slots">${slots}</div><p style="color:var(--neon-gold);margin:4px 0">目前效果：${sum}</p><div id="bd-info"></div><div class="bdg-list">${list}</div>${BACK}</div>`);
     },
     renderStats() {
         const p = this.profile || {};
@@ -3930,16 +3959,17 @@ const online = window.online = {
     //  組隊（每天最多 +3）：和好友完成一場多人闖關或 PK，每場 +1（同一場只算一次）
     BOND_DAY: 5, BOND_CHAT: 2, BOND_TEAM: 3,
     dayKey() { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); },
+    bondCap() { try { return this.BOND_DAY + (badgeFxOf(this.profile).bond | 0); } catch (e) { return this.BOND_DAY; } },   // 雙星羈絆徽章：每日羈絆上限加成
     bondToday(peer) { const b = this.bonds[peer]; return b && b.day === this.dayKey() ? (b.dayPts | 0) : 0; },
     bondTag(uid) {
         const b = this.bonds[uid], pts = (b && b.pts) | 0, td = this.bondToday(uid);
-        return `<small class="bond" title="常聊天或一起組隊可增加羈絆值（每天最多 +${this.BOND_DAY}）">⭐ 羈絆 <b>${pts}</b>${td >= this.BOND_DAY ? '（今日已滿）' : td ? `（今日 +${td}/${this.BOND_DAY}）` : ''}</small> `;
+        return `<small class="bond" title="常聊天或一起組隊可增加羈絆值（每天最多 +${this.bondCap()}）">⭐ 羈絆 <b>${pts}</b>${td >= this.bondCap() ? '（今日已滿）' : td ? `（今日 +${td}/${this.bondCap()}）` : ''}</small> `;
     },
     async bondAward(peer, kind, key) {   // kind: 'chat'（每則私訊呼叫一次）或 'team'（key＝這一場的唯一代號）
         try {
             if (!this.user || !this.profile || this.offline || this.free || !db || !peer || peer === this.user.uid || !this.friends.some(f => f.uid === peer)) return;
-            const c = this.bonds[peer], day = this.dayKey();
-            if (c && c.day === day && ((c.dayPts | 0) >= this.BOND_DAY || (kind === 'chat' && (c.chatPts | 0) >= this.BOND_CHAT))) return;   // 今天已滿：不再寫入
+            const c = this.bonds[peer], day = this.dayKey(), CAP = this.bondCap(), XB = CAP - this.BOND_DAY;
+            if (c && c.day === day && ((c.dayPts | 0) >= CAP || (kind === 'chat' && (c.chatPts | 0) >= this.BOND_CHAT))) return;   // 今天已滿：不再寫入
             const me = this.user.uid, ref = db.collection('bonds').doc(this.dmId(peer));
             const txf = async tx => {
                 const sn = await tx.get(ref), d = sn.exists ? sn.data() : { members: [me, peer].sort(), pts: 0 };
@@ -3950,10 +3980,10 @@ const online = window.online = {
                     if (o.msgs[me] > 60) return 0;   // 單日計數上限，避免文件無限變大
                     o.msgs[me] = (o.msgs[me] | 0) + 1;
                     const a = o.msgs[me] || 0, b = o.msgs[peer] || 0, want = (a >= 1 && b >= 1 ? 1 : 0) + (a + b >= 20 && a >= 3 && b >= 3 ? 1 : 0);
-                    gain = Math.max(0, Math.min(1, want - o.chatPts, this.BOND_CHAT - o.chatPts, this.BOND_DAY - o.dayPts)); o.chatPts += gain;
+                    gain = Math.max(0, Math.min(1, want - o.chatPts, this.BOND_CHAT - o.chatPts, CAP - o.dayPts)); o.chatPts += gain;
                 } else {
                     if (o.keys.includes(key)) return 0; o.keys.push(key); if (o.keys.length > 20) o.keys.shift();
-                    gain = Math.max(0, Math.min(1, this.BOND_TEAM - o.teamPts, this.BOND_DAY - o.dayPts)); o.teamPts += gain;
+                    gain = Math.max(0, Math.min(1, this.BOND_TEAM + XB - o.teamPts, CAP - o.dayPts)); o.teamPts += gain;
                 }
                 o.dayPts += gain; o.pts += gain; tx.set(ref, o); return gain;
             };
@@ -4412,7 +4442,7 @@ const online = window.online = {
         return `<div id="bs-box" style="margin:10px auto;padding:6px 8px;border:1px solid rgba(255,209,102,.5);border-radius:12px;width:min(92vw,520px);background:rgba(255,209,102,.06);box-sizing:border-box">
             <div style="color:var(--neon-gold);font-size:0.9rem">好友羈絆禮物（每天限購一種）</div>
             <div style="font-size:.8rem;color:#bcd;margin:2px 0 4px">台灣時間每日 0:00 更新・距離更新 <b id="bs-cd" style="color:#7dffb0;font-variant-numeric:tabular-nums">${this.bsClock()}</b>${off ? '<br><span style="color:#ff9a9a">需要登入並連線才能購買</span>' : bought ? '<br><span style="color:#ffb347">今天已經買過了，倒數結束後可再購買</span>' : ''}</div>
-            ${rows}<div class="muted" style="font-size:.75rem;text-align:left;line-height:1.5">購買時要選一位好友，你們的羈絆值立即增加，不受每日 +${this.BOND_DAY} 上限限制。購買後不能退還。</div></div>`;
+            ${rows}<div class="muted" style="font-size:.75rem;text-align:left;line-height:1.5">購買時要選一位好友，你們的羈絆值立即增加，不受聊天與組隊的每日羈絆上限限制。購買後不能退還。</div></div>`;
     },
     bsStart() {   // 倒數計時器：每秒更新；台灣時間換日時自動重畫商店
         clearInterval(this._bsT); this._bsDay = this.twDay();
@@ -4482,12 +4512,16 @@ const online = window.online = {
             ['十種招式', `<div style="text-align:left;line-height:1.7;font-size:.9rem">爆破・無敵・護盾<br>穿甲彈・追蹤導彈・貫穿雷射<br>治療・時緩・呼叫友軍・<span style="color:#ff5c8a">吸血</span></div>`, '到大廳的「圖鑑」可以查成語、我方與敵方戰機、Boss，點成語還能看解釋與造句，音樂庫可以重聽所有關卡音樂。'],
             ['血條與護盾', `${im('assets/player.png', 'max-height:80px')}<div style="width:90px"><div style="height:8px;background:#33ff88"></div><div style="height:6px;margin-top:3px;background:#4dd2ff;width:60%"></div></div>`, '血條在戰機後方，護盾在血條下方；受到傷害時護盾先抵掉。敵機的血條在它上方。'],
             ['敵機與 Boss', `${im('assets/enemy_scout.png', 'max-height:70px')}${im('assets/enemy_bomber.png', 'max-height:70px')}${im('assets/boss_1.png', 'max-height:110px')}`, `小關有多種敵機（俯衝、蜂群、狙擊、轟炸、護衛…）。Boss 各有名字與類型：${bossLabel(1)}皮薄但傷害高、${bossLabel(2)}血厚、${bossLabel(3)}彈幕密集。`],
-            ['暗物質、軍械商店與戰機', `${im('assets/ship_wind.png', 'max-height:80px')}${im('assets/ship_bastion.png', 'max-height:80px')}${im('assets/ship_blaze.png', 'max-height:80px')}`, '打敗敵人得到暗物質，可到「軍械商店」買戰機，到「戰機管理」升級；每種戰機能力上限不同。出戰前大廳會推薦適合的戰機。'],
+            ['暗物質、軍械商店與戰機', `${im('assets/ship_wind.png', 'max-height:80px')}${im('assets/ship_bastion.png', 'max-height:80px')}${im('assets/ship_blaze.png', 'max-height:80px')}`, '打敗敵人得到暗物質，可到「軍械商店」買戰機，到「戰機管理」升級；每種戰機能力上限不同。出戰前大廳會推薦適合的戰機。裝載「成就徽章」還能打折、多拿暗物質（見後面的徽章說明）。'],
             ['好友羈絆禮物（軍械商店）', `<div style="width:100%;max-width:430px;display:flex;flex-direction:column;gap:6px">
                 ${box(`<div style="display:flex;justify-content:space-between;align-items:center;font-size:.85rem"><span style="color:var(--neon-gold)">好友羈絆禮物（每天限購一種）</span><span class="muted">更新倒數 <b style="color:#7dffb0">05:42:10</b></span></div>`, 'rgba(255,209,102,.5)')}
                 ${this.BOND_SHOP.map(it => `<div style="display:flex;align-items:center;gap:10px;border:1px solid ${it.c};border-radius:10px;padding:4px 10px;background:rgba(10,14,40,.7)"><span class="shop-ic" style="border-color:${it.c}">${this.bsIcon(it.k)}</span><span style="flex:1;text-align:left;line-height:1.4"><b>${it.name}</b><br><small class="muted">${it.cost} 暗物質</small></span><b style="color:#ffd166;white-space:nowrap">⭐ +${it.pts}</b></div>`).join('')}
                 <div style="display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px">${chip('① 選禮物', '#ffd166')}<span>➜</span>${chip('② 選好友', '#7dffb0')}<span>➜</span>${chip('③ 羈絆值增加', '#ff9ac2')}</div></div>`,
-                `到「軍械商店」最上方的<b>好友羈絆禮物</b>，用暗物質送禮給好友，你們的羈絆值會立刻增加：雪中送炭卷軸 1000 暗物質（+1）、傾囊相助之證 5000 暗物質（+5）、兩肋插刀徽章 10000 暗物質（+10）。<br><b style="color:#ffd166">附註：</b><br>①每天只能買<b>一種</b>：買了雪中送炭卷軸，就不能再買傾囊相助之證和兩肋插刀徽章。<br>②每日<b>台灣時間 0:00</b> 更新，商店裡會顯示倒數計時器。<br>③這類禮物<b>不受</b>「聊天與組隊每天最多 +${this.BOND_DAY}」的限制，是快速累積羈絆值的方法（雙星挑戰需要羈絆值滿 ${TWIN_BOND}）。<br>④需要登入並連線；購買時要先選一位好友，購買後不能退還。`],
+                `到「軍械商店」最上方的<b>好友羈絆禮物</b>，用暗物質送禮給好友，你們的羈絆值會立刻增加：雪中送炭卷軸 1000 暗物質（+1）、傾囊相助之證 5000 暗物質（+5）、兩肋插刀徽章 10000 暗物質（+10）。<br><b style="color:#ffd166">附註：</b><br>①每天只能買<b>一種</b>：買了雪中送炭卷軸，就不能再買傾囊相助之證和兩肋插刀徽章。<br>②每日<b>台灣時間 0:00</b> 更新，商店裡會顯示倒數計時器。<br>③這類禮物<b>不受</b>「聊天與組隊每天最多 +${this.BOND_DAY}」的限制（裝載「雙星羈絆」徽章，這個每日上限可再增加 +1～+4），是快速累積羈絆值的方法（雙星挑戰需要羈絆值滿 ${TWIN_BOND}）。<br>④需要登入並連線；購買時要先選一位好友，購買後不能退還。`],
+            ['成就徽章：取得與裝載', `<div style="display:flex;gap:10px;justify-content:center;align-items:center">${['cast', 'boss', 'dm'].map(id => { const b = BADGES.find(x => x.id === id); return badgeIcon(b, b.tiers.length, 56); }).join('')}</div>`,
+                `大廳「成就徽章」共 ${BADGES.length} 枚，每枚對應一項累計成就、各有一種獨特能力；達到門檻就解鎖，階數越高效果越好。最多同時裝載 ${BADGE_SLOTS} 枚，點「裝載／卸下」切換。點聊天室、好友或在線名單裡的玩家名字，可以看到對方裝載的徽章，點徽章就能看能力與各階門檻。徽章只在<b>單人與多人闖關</b>有效，PK 對戰不套用。`],
+            ['徽章能力一覽', `<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:380px">${BADGES.map(b => badgeIcon(b, b.tiers.length, 38)).join('')}</div>`,
+                `<div style="font-size:.84rem;line-height:1.55">${BADGES.map(b => `<b>${b.name}</b>　${BADGE_FX[b.fx](b.tiers[b.tiers.length - 1][1])}`).join('<br>')}</div><span class="muted">（以上為最高階效果；子彈數需火力覆蓋滿級才生效）</span><br><b style="color:#ffd166">防刷規則：</b>多人闖關的通關、無傷、友情攻擊，該場要有擊敗 Boss 的紀錄才計入；單人出擊的成語與擊毀數，該局要擊敗過 Boss 才計入；PK 要滿 60 秒才計勝敗。`],
             ['闖關流程（單人）', `<div style="width:100%;text-align:center"><div style="display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap">${chip('區塊 1-1')}<span>➜</span>${chip('區塊 1-2')}<span>➜</span>${chip('WARNING', '#ff5a5a')}${im('assets/boss_1.png', 'max-height:60px;max-width:60px')}</div>
                 <div style="display:flex;justify-content:center;gap:6px;margin-top:10px;flex-wrap:wrap">${stg(1)}${stg(2)}${stg(3, 1)}${stg(4, 0, 1)}</div><div class="muted" style="margin-top:6px;font-size:.8rem">◀ ▶（或鍵盤 ← →）選擇出發關卡，最高只能選到已解鎖的關卡</div></div>`,
                 `每一關分成 3 個區塊：前兩個區塊（例如 1-1、1-2）會不斷出現敵機與字卡，邊打邊湊成語；第 3 個區塊 Boss 登場。擊敗 Boss 就解鎖下一關，共 9 關，第 9 關是最終 Boss「${bossLabel(9)}」。出擊前可以在大廳換戰機、按 <kbd>R</kbd> 套用推薦戰機，戰機的屬性相剋會顯示在關卡卡片上。血量歸零就結束本次出擊。`],
@@ -4502,12 +4536,12 @@ const online = window.online = {
                 <div style="margin-top:8px;text-align:center"><span class="btn btn-start" style="display:inline-block;padding:4px 24px">開戰</span></div>`, '#cb2d3e')}</div>`,
                 `大廳「連線對戰 → PK 對戰」（需要登入並連線）。主控端按「建立房間」取得 4 位數密碼，也可以直接從好友列表邀請；對方輸入密碼加入。房間裡可以選場地（第 1～9 關背景或隨機）和戰機，雙方都按「準備」後，主控端按「開戰」。`],
             ['PK 對戰：戰場規則', `<div style="width:100%;text-align:center"><div style="display:flex;justify-content:space-around;align-items:center"><div>${im('assets/ship_storm.png', 'max-height:70px')}${hpbar(70, '#33ff88')}</div><div style="font-size:1.1rem;color:var(--neon-gold)">⚔<br><small>剩餘 180 秒</small></div><div>${im('assets/ship_blaze.png', 'max-height:70px;transform:rotate(180deg)')}${hpbar(45, '#ff5566')}</div></div></div>`,
-                `雙方面對面互射，沒有 NPC 戰機和 Boss；所有戰機的各項能力一律為同一等級（3～8 級由主控端設定，不使用你的升級），磁吸 ${PK_MAGNET} 級、成語列 ${PK_SLOTS} 格。場中央飄過兩倍數量的字塊：誰打爆，字就飄向誰，集滿成語就能發動。<b>攻擊型招式</b>會直接傷害對手：全螢幕爆破 30、貫穿雷射 35、追蹤導彈 25、穿甲彈 25（並讓對手護盾減半）；無敵、護盾、治療等只強化自己，對手無敵中會免疫攻擊。限時 180 秒，血量先歸零者落敗；時間到則比剩餘血量，相同就是平手。吸血在 PK 中有效：每次發動最多回復自身最大血量的 30%，回滿就提前結束吸血。`],
+                `雙方面對面互射，沒有 NPC 戰機和 Boss；所有戰機的各項能力一律為同一等級（3～8 級由主控端設定，不使用你的升級），磁吸 ${PK_MAGNET} 級、成語列 ${PK_SLOTS} 格。場中央飄過兩倍數量的字塊：誰打爆，字就飄向誰，集滿成語就能發動。<b>攻擊型招式</b>會直接傷害對手：全螢幕爆破 30、貫穿雷射 35、追蹤導彈 25、穿甲彈 25（並讓對手護盾減半）；無敵、護盾、治療等只強化自己，對手無敵中會免疫攻擊。限時 180 秒，血量先歸零者落敗；時間到則比剩餘血量，相同就是平手。吸血在 PK 中有效：每次發動最多回復自身最大血量的 30%，回滿就提前結束吸血。<br><b>成就徽章在 PK 不套用</b>；對戰要滿 60 秒才計入勝敗場數（立刻自爆或退出不算）。`],
             ['離線遊玩（免登入）', `<div style="width:100%;display:flex;flex-direction:column;align-items:center;gap:8px"><span class="btn" style="display:inline-block;padding:6px 20px;border-color:var(--neon-gold);color:var(--neon-gold)">離線遊玩（免登入）</span><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">${chip('全戰機開放', '#7dffb0')}${chip('裝備固定 3 級', '#9ff')}${chip('不累積貨幣', '#ffb347')}</div></div>`,
                 `在登入畫面按「離線遊玩（免登入）」，不用帳號也能玩單人闖關：所有戰機開放、裝備固定 3 級，但不累積任何貨幣，也沒有排行榜、好友、聊天、PK 與多人闖關。離開時會把進入前的本機存檔原樣還回去，不會影響你原本的進度。`],
             ['離線資料包與斷網續玩', `<div style="width:100%;display:flex;flex-direction:column;align-items:center;gap:8px">${box(`⚙ 設定 <kbd>O</kbd> ➜ <b>離線資料包</b><br><span class="muted" style="font-size:.8rem">下載後可完全離線遊玩（約 51 MB）</span>`, '#4b5b8f')}${chip('續玩離線進度（你的名稱）', '#7dffb0')}</div>`,
                 `大廳「設定」裡的<b>離線資料包</b>會把網頁、圖片與音樂存到這台裝置（需要 https 網址，且瀏覽器支援 Service Worker），下載完成後沒有網路也能開啟遊戲；有新版本時，要連網更新完才能進遊戲。登入過的帳號在斷網時，登入畫面會出現「續玩離線進度」，進度先存在裝置，連網重新登入後自動同步。排行榜、好友、聊天、PK 與多人闖關仍然需要網路。`],
-            ['線上功能', `<div style="line-height:1.8;text-align:left">排行榜：分數、暗物質、花費、全關破關時間、各關卡單獨排行<br>好友與聊天（右下角對話框）<br>PK：主控端建房，給 4 位數密碼</div>`, '全部關卡破關時間越短排名越高；時間相同則先達成的排前面。PK 時成語演示雙方畫面都會凍結演示。']
+            ['線上功能', `<div style="line-height:1.8;text-align:left">排行榜：成就榜（暗物質・銀河幣・雙星幣的累積與花費、PK 勝場）、破關榜（分數、破關時間、各關卡）<br>好友與聊天（右下角對話框）：可建立多個群組，一鍵切換<br>PK：主控端建房，給 4 位數密碼</div>`, '全部關卡破關時間越短排名越高；時間相同則先達成的排前面。聊天室上方是群組標籤，點一下切換，「全部群組」可一覽並進入管理。點玩家名字可看對方戰績與裝載的徽章。PK 時成語演示雙方畫面都會凍結演示。']
         ];
         this.tut = Math.max(0, Math.min(S.length - 1, i)); const t = S[this.tut], last = this.tut === S.length - 1;
         ui(`<div class="menu-overlay" style="width:min(94vw,560px)"><h2 class="shop-title">新手教學 ${this.tut + 1}/${S.length}</h2><h3 style="margin:4px 0;color:var(--neon-gold)">${t[0]}</h3>
@@ -4807,10 +4841,11 @@ const online = window.online = {
     endMatch(winner) {
         const p = this.pk; if (!p || p.over) return; p.over = true; G.pkMode = false; G.paused = true; clearInterval(this._pkTimer); clearInterval(this._pkNet);
         const win = winner === this.user.uid, draw = winner === 'draw' || !winner;
-        if (!draw) this.stat(win ? 'pkWins' : 'pkLosses', 1);
+        const pkOk = (G.pkTime || 0) >= 60;   // 防刷：對戰未滿 60 秒（立刻自爆或退出）不計入勝敗
+        if (!draw && pkOk) this.stat(win ? 'pkWins' : 'pkLosses', 1);
         try { const r = p.room || {}, opp = p.role === 'host' ? r.guest : r.host; if (opp) this.bondAward(opp, 'team', 'p' + p.code + ':' + p.matchId); } catch (e) {}   // 和好友 PK：羈絆值
         sfx.playIdiomFire(win ? 'HEAL' : 'BOMB_BOOST');
-        G.dialog(`<h2 style="color:${draw ? '#fff' : win ? 'var(--neon-gold)' : '#ff6b6b'}">${draw ? '平手' : win ? '勝利！' : '落敗'}</h2><p>PK 對戰結束</p><button class="btn btn-start" onclick="online.pkExit()">返回大廳</button>`, () => this.pkExit());
+        G.dialog(`<h2 style="color:${draw ? '#fff' : win ? 'var(--neon-gold)' : '#ff6b6b'}">${draw ? '平手' : win ? '勝利！' : '落敗'}</h2><p>PK 對戰結束${!draw && !pkOk ? '<br><small>未滿 60 秒，不計入戰績</small>' : ''}</p><button class="btn btn-start" onclick="online.pkExit()">返回大廳</button>`, () => this.pkExit());
     },
     pkExit() { G.closeDlg(); this.pkLeave(false); G.setState('LOBBY'); }
 };
@@ -4864,7 +4899,7 @@ wrap('handleKey', function (o, e) {
 //  主控端：模擬整個戰場（敵機／Boss／子彈／字塊／所有隊員），約每 0.125 秒把畫面存進 rooms/{code}/pos/world
 //  客戶端：不模擬戰場，只把主控端的畫面「映射」出來；自己的機體在本機移動，位置回報給主控端，成語由主控端裁決
 // ===================================================================
-const COOP_FIELDS = ['aidBuff', 'aidE', 'hp', 'maxHp', 'shield', 'st', 'skin', 'shipId', 'covLv', 'weaponLvl', 'invincibleTimer', 'laserTimer', 'pierceTimer', 'lifestealTimer', 'missileTimer', 'missileCd', 'allies', 'allyTimer', 'snipe', 'snipeNeed', 'magnetLvl', '_lanceN', 'coopAl', 'player'];
+const COOP_FIELDS = ['aidBuff', 'aidE', 'hp', 'maxHp', 'shield', 'st', 'skin', 'shipId', 'covLv', 'weaponLvl', 'invincibleTimer', 'laserTimer', 'pierceTimer', 'lifestealTimer', 'missileTimer', 'missileCd', 'allies', 'allyTimer', 'snipe', 'snipeNeed', 'magnetLvl', '_lanceN', 'coopAl', 'bdgArm', 'bdgBx', 'bdgRes', 'bdgFe', 'hit9', 'player'];
 // ===== 多人闖關專屬：Boss 詞綴（單機關卡沒有；同機多人與連線闖關都適用）=====
 // combo 連擊護盾：Boss 帶一面計數護盾，護盾在時對 Boss 傷害 0；COMBO_WIN 秒內全隊累計命中（同一人同一輪齊射算 1 次）達標才破盾，破盾後 COMBO_CD 秒重生 → 連射號
 // wide  巨艦：船體寬度等於螢幕寬、不能移動、彈幕極密；每擊中我方一次回復 WIDE_HEAL 最大血量 → 疾風號靠閃躲
@@ -4907,7 +4942,7 @@ const coop = {
     shipName(id) { const S = SHIPS.find(x => x.id === id); return S ? S.name : '—'; },
     pack(sid) {   // 把這位玩家的機體數值打包，主控端用它來模擬隊員（含銀河幣突破等級）
         const st = G.badgeSt(G.statsOf(sid)), S = G.ship(sid);
-        return { sid, len: st.len || 0, dmg: st.dmg, iv: st.iv, pen: st.pen, crit: st.crit, hp: st.hp, spd: st.spd, cov: G.lvOf(sid, 'cov'), wl: G.lvOf(sid, 'dmg'), r: S.r, mg: G.magnetLvl, sl: G.maxSlots, al: this.allyPacks(G.fleet, sid) };
+        return { sid, len: st.len || 0, dmg: st.dmg, iv: st.iv, pen: st.pen, crit: st.crit, hp: st.hp, spd: st.spd, cov: G.lvOf(sid, 'cov'), wl: G.lvOf(sid, 'dmg'), r: S.r, bd: G.badgeBd(), mg: G.magnetLvl, sl: G.maxSlots, al: this.allyPacks(G.fleet, sid) };
     },
     allyPacks(fleet, sid) {   // 「呼叫友軍」派出的 2 名友軍：取這位玩家已擁有（不含出戰中）的前 2 艘戰艦，數值＝該戰艦在他機庫的實際數值；不足 2 艘就用各項能力 1 級的星藍號補滿
         const keep = G.fleet; G.fleet = fleet;
@@ -5059,7 +5094,7 @@ const coop = {
     // ================= 開戰 =================
     freshState(st) {   // 主控端用來模擬「隊員」的狀態（欄位與 Game 上的同名欄位一一對應）
         return { hp: st.hp, maxHp: st.hp, shield: 0, st: { dmg: st.dmg, interval: st.iv, pen: st.pen, crit: st.crit, len: st.len || 0 }, skin: Math.max(0, SHIPS.findIndex(x => x.id === st.sid)), shipId: st.sid, covLv: st.cov, weaponLvl: st.wl,
-            invincibleTimer: 0, laserTimer: 0, pierceTimer: 0, lifestealTimer: 0, missileTimer: 0, missileCd: 0, allies: [], allyTimer: 0, snipe: { c: 0, t: [], fx: [] }, snipeNeed: st.sn > 0 ? st.sn : 0, aidBuff: null, aidE: 0, magnetLvl: st.mg, _lanceN: 0, coopAl: st.al || null,
+            invincibleTimer: 0, laserTimer: 0, pierceTimer: 0, lifestealTimer: 0, missileTimer: 0, missileCd: 0, allies: [], allyTimer: 0, snipe: { c: 0, t: [], fx: [] }, snipeNeed: st.sn > 0 ? st.sn : 0, aidBuff: null, aidE: 0, magnetLvl: st.mg, _lanceN: 0, coopAl: st.al || null, bdgArm: Math.min(0.05, Math.max(0, +(st.bd && st.bd.a) || 0)), bdgBx: Math.min(3, Math.max(0, (st.bd && st.bd.x) | 0)), bdgRes: Math.min(0.1, Math.max(0, +(st.bd && st.bd.r) || 0)), bdgFe: Math.min(0.1, Math.max(0, +(st.bd && st.bd.f) || 0)), hit9: false,
             player: { pos: new Vec2(WORLD.w / 2, WORLD.h - 150), radius: st.r, speed: st.spd, lastShoot: 0, rapidFire: 0, spreadFire: 0 } };
     },
     begin(d) {
@@ -5067,7 +5102,7 @@ const coop = {
         this.castN = 0; this.castSeen = 0; this.csUntil = 0; this._useSeen = {}; this.sx = 1; this.sy = 1; this._lagT = 0; this._rw = 0; this._rtAck = 0; this._rtMir = 0; this.seq = 0; this.resetSeq = 0; this.rsSeen = -1; this.lastQ = 0; this.cur = d.host; this.evq = []; this.sendT = 0; this.hudT = 0; this.nid = 0; this.slk = ''; this.vb = []; this.pal = []; this.lastSnapMs = Date.now(); this.inSent = 0; this.inX = -1; this.inY = -1;
         const me = this.me(), host = r.role === 'host', mem = d.members || {};
         this.nm = {}; this.order.forEach(id => { this.nm[id] = (mem[id] && mem[id].name) || '玩家'; });
-        G.coopMode = true; G.coopHost = host; G.pkMode = false; G._keepSlots = G.maxSlots; G.twinMode = !!d.twin; setAffix(!!d.twin); this.fe = 0; this.feNeed = d.twin ? twinNeed(online.bondPts(this.order.find(id => id !== this.me()))) : 0; this._feFire = false; this.twS = null; this._twPass = false;
+        G.coopMode = true; G.coopHost = host; G.pkMode = false; G._keepSlots = G.maxSlots; G.twinMode = !!d.twin; setAffix(!!d.twin); this.fe = 0; this.fw = 0; G.hit9 = false; this.feNeed = d.twin ? twinNeed(online.bondPts(this.order.find(id => id !== this.me()))) : 0; this._feFire = false; this.twS = null; this._twPass = false;
         const mySid = mem[me] && mem[me].sid; if (mySid && G.fleet[mySid] && G.fleet[mySid].own) G.shipId = mySid;
         G.applyUpgrades(); G.coopAl = this.allyPacks(G.fleet, G.shipId);
         G.maxSlots = Math.max(1, ...this.order.map(id => (mem[id] && mem[id].st && mem[id].st.sl) || 1));   // 成語列數量＝隊員中最多的那位
@@ -5118,7 +5153,7 @@ const coop = {
     downIds(except) { return this.order.filter(id => id !== except && this.P[id] && !this.P[id].alive && !this.P[id].left); },   // 已倒下（且沒離開）的隊員
     allyRevive(cid, idiom) {   // 呼叫友軍的救援效果：1 人倒下 → 滿血回歸；2 人（含）以上倒下 → 半血復活，各無敵 3 秒
         const down = this.downIds(cid), full = down.length === 1;
-        this.ctx(cid, () => { sfx.playIdiomFire('ALLY'); G.showFloatText(`發動！${idiom.word}！友軍救援`, G.player.pos.x, G.player.pos.y - 40, '#ffea00'); });
+        this.ctx(cid, () => { sfx.playIdiomFire('ALLY'); G.showFloatText(`發動！${idiom.word}！友軍救援`, G.player.pos.x, G.player.pos.y - 40, '#ffea00'); const h = G.bdgRes || 0; if (h > 0 && down.length) { G.hp = Math.min(G.maxHp, G.hp + G.maxHp * h); G.showFloatText(`同心協力 +${Math.round(h * 100)}% 血量`, G.player.pos.x, G.player.pos.y - 70, '#7dffb0'); } });   // 同心協力徽章：救起隊友的人自己也回血
         down.forEach(id => {
             const P = this.P[id], x = Math.max(40, Math.min(WORLD.w - 40, P.dx === undefined ? WORLD.w / 2 : P.dx)), y = G.twinMode ? WORLD.h - 150 : Math.max(60, Math.min(WORLD.h - 40, P.dy === undefined ? WORLD.h - 150 : P.dy));   // 雙星模式：一律在畫面下方復活
             P.alive = true; if (!P.host && !this.local) { P.in = { x, y }; P.at = performance.now(); }
@@ -5410,9 +5445,11 @@ const coop = {
             S.maxHp -= B.bonus || 0; S.hp = Math.min(S.hp, S.maxHp); S.aidBuff = null; const q = this.posOf(tid); G.showFloatText('助力轉移！', q.x, q.y - 60, '#7dffb0');
         });
     },
-    feAdd(k) { if (!(this.feNeed > 0)) return; this.fe += k; if (this.fe >= this.feNeed) { this.fe = 0; this._feFire = true; } },   // 友情能量累積；集滿就在這一幀結束時放出震波
+    bdVal(id, key) { const P = this.P && this.P[id]; return P ? ((P.host ? G[key] : (P.s && P.s[key])) || 0) : 0; },
+    feAdd(k, src) { if (!(this.feNeed > 0)) return; this.fe += k * (1 + this.bdVal((src && src.owner) || this.cur, 'bdgFe')); if (this.fe >= this.feNeed) { this.fe = 0; this._feFire = true; } },   // 友情能量累積；集滿就在這一幀結束時放出震波
     wave(x, y, r, a) { G.pushWave(x, y, r, a); if (this.evq.length < 80) this.evq.push(['bw', Math.round(x), Math.round(y), r, a]); },
     twinWave() {   // 友情震波：清掉全場敵彈與敵機，對 Boss 造成 1/5 血量
+        this.fw = (this.fw | 0) + 1;   // 本場發動次數（徽章統計用）
         const g = G, al = this.aliveIds(); let cx = WORLD.w / 2, cy = WORLD.h * 0.6;
         if (al.length) { cx = al.reduce((a, id) => a + this.posOf(id).x, 0) / al.length; cy = al.reduce((a, id) => a + this.posOf(id).y, 0) / al.length; }
         g.bullets.pool.forEach(x => { if (x.active && !x.isPlayer) x.active = false; });
@@ -5542,7 +5579,7 @@ const coop = {
             if (g.transitionTimer > 2.0) {
                 let revive = false;
                 if (g.isNextStage) { if (g.currentStage < 9) { g.currentStage++; g.currentSub = 1; revive = true; } else { this.end(true); return; } } else g.currentSub++;
-                g.resetStage(); if (revive) this.reviveAll(); this.placeAll(); g.setState('PLAYING'); g.updateHUD();
+                g.resetStage(); if (g.currentStage !== 9 || g.currentSub === 1) Object.keys(this.P).forEach(id => { const P = this.P[id]; if (P && !P.host && P.s) P.s.hit9 = false; }); if (revive) this.reviveAll(); this.placeAll(); g.setState('PLAYING'); g.updateHUD();
             }
             this.tick(dt);
         }
@@ -5758,6 +5795,12 @@ const coop = {
         const sum = rows.reduce((a, r) => a + r.share, 0) || 1; rows.forEach(r => { r.share /= sum; r.coins = Math.floor(this.pool * r.share); });
         return rows;
     },
+    flawlessMap(win) {   // 最終關（第 9 關）無傷通關者；隊伍有環陣號時不計
+        const o = {}; try {
+            const ids = this.order.filter(id => this.P[id] && !this.P[id].left), sid = id => { const P = this.P[id]; return P.host ? G.shipId : (P.s && P.s.shipId); }, nova = ids.some(id => sid(id) === 'nova');
+            ids.forEach(id => { const P = this.P[id], hit = P.host ? G.hit9 : (P.s && P.s.hit9); o[id] = !!(win && G.currentStage === 9 && !nova && !hit); });
+        } catch (e) {} return o;
+    },
     end(win) {   // 主控端：結束這場，算出貢獻比並通知所有人
         if (this.ended) return; this.ended = true;
         let res;
@@ -5765,7 +5808,7 @@ const coop = {
             const rows = this.calc(this.order.filter(id => this.P[id] && !this.P[id].left)); rows.forEach(r => { r.tank = Math.round(r.tank) || 0; r.dmg = Math.round(r.dmg) || 0; r.chr = Math.round(r.chr) || 0; });
             rows.forEach(r => { const P = this.P[r.uid]; r.sid = P ? (P.host ? G.shipId : (P.s && P.s.shipId)) || 'star' : 'star'; });   // 各隊員用的戰機（紀錄榜顯示用）
             const lg = G.runClearLog || {}, clr = Object.keys(lg).map(Number).sort((a, b) => a - b).map(k => [k, (lg[k] && lg[k].ms) || 0]);
-            res = { win: !!win, twin: !!G.twinMode, st: G.currentStage, sb: G.currentSub, pool: Math.round(this.pool) || 0, rows, mid: this.mid, from: this.startStage || 1, ms: Math.round(G.runClock * 1000) || 0, clr };
+            res = { win: !!win, twin: !!G.twinMode, st: G.currentStage, sb: G.currentSub, pool: Math.round(this.pool) || 0, rows, mid: this.mid, from: this.startStage || 1, ms: Math.round(G.runClock * 1000) || 0, clr, fw: this.fw | 0, fl: this.flawlessMap(win) };
             res = JSON.parse(JSON.stringify(res));   // 去掉 undefined／NaN：Firestore 遇到 undefined 會直接丟出錯誤，結算就卡死
         } catch (e) {
             console.warn('結算計算失敗，改用保底結果', e);
@@ -5790,7 +5833,7 @@ const coop = {
         else {
             try { if (mine) online.recordCoop(res, mine); } catch (e) {}
             try { if (mine) (res.rows || []).forEach(r => { if (r.uid !== this.me()) online.bondAward(r.uid, 'team', 'c' + res.mid); }); } catch (e) {}   // 和好友組隊闖關：羈絆值
-            try { if (mine && localStorage.getItem('coopPaid') !== String(res.mid)) { localStorage.setItem('coopPaid', String(res.mid)); if (res.win) online.stat(res.twin ? 'twinClears' : 'coopClears', 1); if (res.twin) { G.twinCoins = (G.twinCoins | 0) + (mine.coins | 0); if (mine.coins > 0) online.stat('totalTwin', mine.coins | 0); } else { G.galaxy += mine.coins; online.stat('totalGalaxy', mine.coins); } G.save(); } } catch (e) {}
+            try { if (mine && localStorage.getItem('coopPaid') !== String(res.mid)) { localStorage.setItem('coopPaid', String(res.mid)); const okM = bdgOk(res); if (okM && res.win) online.stat(res.twin ? 'twinClears' : 'coopClears', 1); if (okM && res.fl && res.fl[this.me()]) online.stat('flawless', 1); if (res.twin) { G.twinCoins = (G.twinCoins | 0) + (mine.coins | 0); if (mine.coins > 0) online.stat('totalTwin', mine.coins | 0); if (okM && res.fw > 0) online.stat('feCasts', res.fw | 0); } else { const bn = Math.round((mine.coins | 0) * (G.badgeFields().bdgGxG || 0)); G.galaxy += mine.coins + bn; online.stat('totalGalaxy', mine.coins + bn); if (bn > 0) toast('銀河商人徽章：銀河幣 +' + bn); } G.save(); } } catch (e) {}
         }
         this.res = res; try { this.pauseMatch(); } catch (e) {} try { G.setState(res.win ? 'VICTORY' : 'GAMEOVER'); } catch (e) { console.warn(e); try { G.gameState = res.win ? 'VICTORY' : 'GAMEOVER'; this.renderResult(!!res.win); } catch (e2) {} }
     },
@@ -5920,7 +5963,7 @@ window.coop = coop;   // 遊戲本體（另一段腳本）也要用得到
 wrap('dropDarkMatter', function (o, ...a) { if (this.coopMode) { if (this.coopHost) coop.coin(...a); return; } return o.apply(this, a); });   // 多人闖關沒有暗物質，改掉銀河幣
 wrap('dmgEnt', function (o, e, n, pf, hit, src) {   // 輸出傷害貢獻：記在發射者（或發動成語者）身上，溢出的不算
     if (!this.coopHost) return o.call(this, e, n, pf, hit, src);
-    if (this.twinMode && hit && src && src.isPlayer) coop.feAdd(1);   // 友情能量：每一次擊中敵方累積 1
+    if (this.twinMode && hit && src && src.isPlayer) coop.feAdd(1, src);   // 友情能量：每一次擊中敵方累積 1
     if (hit && src && src.isPlayer && src.sid === 'aid') { const ow = (src && src.owner) || coop.cur, PO = coop.P[ow]; if (PO) this.aidAdd(PO.host ? this : PO.s); }   // 助力號能量
     this.shieldOf(e); const b = Math.max(0, e.hp) + Math.max(0, e.shield || 0); const r = o.call(this, e, n, pf, hit, src); const a = Math.max(0, e.hp) + Math.max(0, e.shield || 0);
     if (b - a > 0) coop.credit((src && src.owner) || coop.cur, 'dmg', b - a);
@@ -6107,8 +6150,8 @@ const lcoop = window.lcoop = {
     payout(res) {
         res.rows.forEach(r => {
             const i = (+String(r.uid).slice(1)) - 1, pl = this.pl && this.pl[i]; if (!pl) return; pl.coins = r.coins; pl.up = null;
-            if (pl.kind === 'main') { G._lcPay = true; try { if (res.twin) { G.twinCoins = (G.twinCoins | 0) + (r.coins | 0); if (r.coins > 0) online.stat('totalTwin', r.coins | 0); } else { G.galaxy += r.coins; online.stat('totalGalaxy', r.coins); } online.recordCoop(res, r); G.save(); } finally { G._lcPay = false; } pl.up = 'ok'; }   // 目前登入的帳號：沿用原本的存檔與同步流程
-            else if (pl.kind === 'acct') { pl.res = res; pl.row = r; pl._paid = false; pl._busy = false; this.upload(pl); }
+            if (pl.kind === 'main') { G._lcPay = true; try { const okL = bdgOk(res); if (okL && res.win) online.stat(res.twin ? 'twinClears' : 'coopClears', 1); if (okL && res.fl && res.fl[r.uid]) online.stat('flawless', 1); if (res.twin) { G.twinCoins = (G.twinCoins | 0) + (r.coins | 0); if (r.coins > 0) online.stat('totalTwin', r.coins | 0); if (okL && res.fw > 0) online.stat('feCasts', res.fw | 0); } else { const bn = Math.round((r.coins | 0) * (G.badgeFields().bdgGxG || 0)); G.galaxy += r.coins + bn; online.stat('totalGalaxy', r.coins + bn); } online.recordCoop(res, r); G.save(); } finally { G._lcPay = false; } pl.up = 'ok'; }   // 目前登入的帳號：沿用原本的存檔與同步流程
+            else if (pl.kind === 'acct') { pl.res = res; pl.row = r; pl.fl = !!(bdgOk(res) && res.fl && res.fl[r.uid]); pl._paid = false; pl._busy = false; this.upload(pl); }
         });
     },
     async upload(pl) {   // 把這一場的銀河幣寫進該帳號：用交易讀出目前的值再寫入「絕對數值」，寫完再從伺服器讀回核對，沒加成功就視為失敗（可按「重試上傳」）
@@ -6119,8 +6162,8 @@ const lcoop = window.lcoop = {
                 let want = 0;
                 await d.runTransaction(async tx => {
                     const sn = await tx.get(ref), prof = sn.exists ? sn.data() : {}, sv = Object.assign({}, prof.save || {});
-                    if (pl.res && pl.res.twin) { want = Math.max(0, (sv.tc | 0)) + coins; sv.tc = want; tx.set(ref, Object.assign({ save: sv, totalTwin: (prof.totalTwin || 0) + coins, twinClears: (prof.twinClears || 0) + (pl.res.win ? 1 : 0), updatedAt: Date.now() }, twinPatch(prof, pl.res)), { merge: true }); }   // 雙星挑戰：寫雙星幣與雙星關卡進度
-                    else { const g = Math.max(0, (sv.g | 0) || 0) + coins; sv.g = g; want = g; const patch = pl.res ? coopPatch(prof, pl.res, pl.row || {}) : {}; tx.set(ref, Object.assign({ save: sv, galaxy: g, totalGalaxy: (prof.totalGalaxy || 0) + coins, coopClears: (prof.coopClears || 0) + (pl.res && pl.res.win ? 1 : 0), updatedAt: Date.now() }, patch), { merge: true }); }
+                    if (pl.res && pl.res.twin) { want = Math.max(0, (sv.tc | 0)) + coins; sv.tc = want; tx.set(ref, Object.assign({ save: sv, totalTwin: (prof.totalTwin || 0) + coins, twinClears: (prof.twinClears || 0) + (pl.res.win && bdgOk(pl.res) ? 1 : 0), feCasts: (prof.feCasts || 0) + (bdgOk(pl.res) ? (pl.res.fw | 0) : 0), flawless: (prof.flawless || 0) + (pl.fl ? 1 : 0), updatedAt: Date.now() }, twinPatch(prof, pl.res)), { merge: true }); }   // 雙星挑戰：寫雙星幣與雙星關卡進度
+                    else { const cb = coins + Math.round(coins * (badgeFxOf(prof).gxg || 0)), g = Math.max(0, (sv.g | 0) || 0) + cb; sv.g = g; want = g; const patch = pl.res ? coopPatch(prof, pl.res, pl.row || {}) : {}; tx.set(ref, Object.assign({ save: sv, galaxy: g, totalGalaxy: (prof.totalGalaxy || 0) + cb, coopClears: (prof.coopClears || 0) + (pl.res && pl.res.win && bdgOk(pl.res) ? 1 : 0), flawless: (prof.flawless || 0) + (pl.fl ? 1 : 0), updatedAt: Date.now() }, patch), { merge: true }); }
                 });
                 pl._paid = true; pl._want = want;
             }
@@ -6177,7 +6220,7 @@ Object.assign(coop, {
     },
     packWith(fleet, mg, sl, sid) {   // 用「那位玩家自己的機庫」算出機體數值
         const keep = G.fleet; G.fleet = fleet;
-        try { const st = fleet === keep ? G.badgeSt(G.statsOf(sid)) : G.statsOf(sid), S = G.ship(sid); return { sid, len: st.len || 0, dmg: st.dmg, iv: st.iv, pen: st.pen, crit: st.crit, hp: st.hp, spd: st.spd, cov: G.lvOf(sid, 'cov'), wl: G.lvOf(sid, 'dmg'), r: S.r, mg, sl, al: coop.allyPacks(fleet, sid) }; }
+        try { const st = fleet === keep ? G.badgeSt(G.statsOf(sid)) : G.statsOf(sid), S = G.ship(sid); return { sid, len: st.len || 0, dmg: st.dmg, iv: st.iv, pen: st.pen, crit: st.crit, hp: st.hp, spd: st.spd, cov: G.lvOf(sid, 'cov'), wl: G.lvOf(sid, 'dmg'), r: S.r, bd: fleet === keep ? G.badgeBd() : null, mg, sl, al: coop.allyPacks(fleet, sid) }; }
         finally { G.fleet = keep; }
     },
     beginLocal(players, stage, twin, bondPts) {
@@ -6190,7 +6233,7 @@ Object.assign(coop, {
         G.maxSlots = Math.max(1, ...players.map(p => p.sl));   // 成語列數量＝玩家中最多的那位
         G.shield = 0; G.waves = []; G.pierceTimer = 0; G.lifestealTimer = 0; G.missileTimer = 0; G.allies = []; G.allyTimer = 0; G.laserTimer = 0; G.invincibleTimer = 0; G.snipe = { c: 0, t: [], fx: [] };
         G.hp = G.maxHp; G.slots = []; G.runClock = 0; G.runDM = 0; G.score = 0; G.runKills = 0; G.runCasts = 0; G.currentStage = this.startStage = Math.max(1, Math.min(COOP_ST, (stage | 0) || 1)); G.currentSub = 1; G.runSeq = (G.runSeq || 0) + 1; G.clearT = 0; G.runClearLog = {}; G.runStageClears = {};
-        G.twinMode = !!twin; setAffix(!!twin); this.fe = 0; this.feNeed = twin ? twinNeed(bondPts) : 0; this._feFire = false; this.twS = null; this._twPass = false;
+        G.twinMode = !!twin; setAffix(!!twin); this.fe = 0; this.fw = 0; G.hit9 = false; this.feNeed = twin ? twinNeed(bondPts) : 0; this._feFire = false; this.twS = null; this._twPass = false;
         const el = document.querySelector('.hud-dm'); if (el && el.firstChild) el.firstChild.nodeValue = twin ? '雙星幣: ' : '銀河幣: ';
         this.P = {};
         players.forEach((p, i) => { const P = { uid: p.id, name: p.name, host: i === 0, alive: true, left: false, in: null, at: performance.now() }; if (i > 0) P.s = this.freshState(this.packWith(p.fleet, p.mg, p.sl, p.sid)); this.P[p.id] = P; });
