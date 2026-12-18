@@ -443,10 +443,18 @@ document.addEventListener('keydown', e => { const t = e.target; if (t && (t.tagN
 // ===== 等比例縮放：遊戲以「虛擬世界」(寬 ≥ 540、高 900 為基準) 運作，畫布再等比例放大到實際螢幕 =====
 // ★ 版本號格式：日期＋英文字母，如 20261116a 是當天第一版、20261116b 是第二版（較新）。
 // ★ 不要手動修改！請在專案資料夾執行  node release.js  ，它會自動產生新版本號、同步 sw.js、並更新 version.json（檔案清單與雜湊值）。
-const APP_VERSION = '20261218a', APP_AUTHOR = '郭柏宏';
+const APP_VERSION = '20261218c', APP_AUTHOR = '郭柏宏';
 // 版本更新紀錄（大廳「版本更新紀錄」磚會顯示）。★每次發佈新版本：在最上面加一筆 { v: '版本號', items: [重點條列] }；只顯示最近 5 筆，更舊的會自動被擠掉（CHANGE_KEEP）
 const CHANGE_KEEP = 5;
 const CHANGELOG = [
+    { v: '20261218c', items: [
+        '雙星挑戰第 25 關（白鯨）護盾調整：每 5 秒固定補滿一面可擋 80 發子彈的護盾（即使上一面沒被打破也會補滿）；友情震波可以無視護盾直接造成傷害。',
+        '羈絆值上限提高到 999（聊天、組隊、羈絆禮物都會在 999 停止；已達上限時送禮不會扣暗物質）。',
+        '友情能量累積加快：羈絆值 100 需 3000 次攻擊，每多 1 點羈絆少 3 次，最少 500 次（羈絆值約 933 達最快）。',
+    ] },
+    { v: '20261218b', items: [
+        '雙星挑戰第 25 關（白鯨）機制改為 Boss 護盾：每 5 秒生成一面可擋 100 發子彈的護盾，護盾存在時所有攻擊都無法傷害 Boss；打破護盾後進入 5 秒冷卻，這段期間才能造成傷害。取代原本的「連擊每秒 18 次」規則。',
+    ] },
     { v: '20261218a', items: [
         '雙星挑戰第 25 關（白鯨）降低難度：單發傷害不再限制，只要射手的連擊維持每秒 18 次以上，就會對 Boss 造成傷害。',
         '修正並整理圖鑑、新手教學與各提示頁面的說明文字，使其與實際效果一致、語句更好讀（例如離線資料包大小、多人闖關的復活方式、「狙擊號」更正為「暗殺號」等）。',
@@ -564,11 +572,11 @@ const verNewer = (a, b) => VER_RE.test(a) && (!VER_RE.test(b) || a > b);   // a 
 // 戰機各項升級：目前等級 L → L+1 的費用，Lv1 約 160（前期和舊版接近），之後每升一級再 ×1.22（Lv5 約 1,000、Lv10 約 5,000、Lv15 約 20,000）
 const upgradeCost = L => Math.round(80 * (L + 1) * Math.pow(1.22, L - 1) / 10) * 10;
 const XMAX = 3, xCost = n => Math.round(600 * Math.pow(2.4, n) / 10) * 10;   // 銀河幣突破：每項能力最多 +3 級，價格逐級 ×2.4 成指數成長（600／1440／3460）
-const TWIN_HP = 1.5, TWIN_ATK = 1.3, TWIN_BOND = 100, TWIN_FE_MAX = 6000, TWIN_FE_MIN = 1500;   // 雙星關卡：血量／攻擊倍率、進入所需羈絆值、友情能量條所需攻擊次數（羈絆 100＝6000 次，每多 1 點羈絆少 20 次，最少 1500 次）
-const twinNeed = bond => Math.max(TWIN_FE_MIN, Math.min(TWIN_FE_MAX, TWIN_FE_MAX - Math.max(0, (bond | 0) - TWIN_BOND) * 20));
+const TWIN_HP = 1.5, TWIN_ATK = 1.3, TWIN_BOND = 100, BOND_MAX = 999, TWIN_FE_MAX = 3000, TWIN_FE_MIN = 500, TWIN_FE_STEP = 3;   // 雙星關卡：血量／攻擊倍率、進入所需羈絆值、羈絆值上限、友情能量條所需攻擊次數（羈絆 100＝3000 次，每多 1 點羈絆少 3 次，最少 500 次）
+const twinNeed = bond => Math.max(TWIN_FE_MIN, Math.min(TWIN_FE_MAX, TWIN_FE_MAX - Math.max(0, (bond | 0) - TWIN_BOND) * TWIN_FE_STEP));
 const TWIN_BOSS_NAMES = { 1:'時砂', 2:'熔炮', 3:'岩燼', 4:'雙璧', 5:'赤核', 6:'銅牙', 7:'白鯨', 8:'晶棘', 9:'蒼瞳' };   // 雙星挑戰 Boss 名稱（依第 19～27 關的 Boss 圖：金色沙漏蛋／熔岩巨砲／黑岩裂隙／紫電雙子艦／赤紅核心／銅球砲塔／白色艦艇／水晶尖刺／藍色多眼艦）
 const TWIN_LET = ['19', '20', '21', '22', '23', '24', '25', '26', '27'];   // 雙星關卡的顯示編號（第 19～27 關）
-const TWIN_RULE = { 1: '19・免疫子彈，只吃成語傷害（每次 1/10 血量）', 2: '20・免疫穿甲號／穿甲彈；堡壘號重擊、對砲彈只受 1 傷害', 3: '21・傷害 < 8000 無效；烈焰號 ×10、暗殺號 ×5（必爆擊），其餘 ×1/5', 4: '22・雙機同體（前後包抄）・共用血條', 5: '23・免疫子彈；怒氣滿時橫衝直撞 15 秒（碰到損失 1/5 血量），成語傷害 1/10 血量', 6: '24・砲彈越大，傷害與爆擊率越高', 7: '25・傷害不限，連擊維持每秒 18 次以上才有傷害', 8: '26・反彈裝甲：非穿甲攻擊 3% 觸發反擊 20%', 9: '27・隨機分裂／合併、滿場狂奔、定點三連狙擊、彈幕可抵銷我方子彈' };
+const TWIN_RULE = { 1: '19・免疫子彈，只吃成語傷害（每次 1/10 血量）', 2: '20・免疫穿甲號／穿甲彈；堡壘號重擊、對砲彈只受 1 傷害', 3: '21・傷害 < 8000 無效；烈焰號 ×10、暗殺號 ×5（必爆擊），其餘 ×1/5', 4: '22・雙機同體（前後包抄）・共用血條', 5: '23・免疫子彈；怒氣滿時橫衝直撞 15 秒（碰到損失 1/5 血量），成語傷害 1/10 血量', 6: '24・砲彈越大，傷害與爆擊率越高', 7: '25・每 5 秒補滿一面可擋 80 發子彈的護盾，打破後的空檔才能造成傷害（友情震波無視護盾）', 8: '26・反彈裝甲：非穿甲攻擊 3% 觸發反擊 20%', 9: '27・隨機分裂／合併、滿場狂奔、定點三連狙擊、彈幕可抵銷我方子彈' };
 const COIN_K = 0.02, COOP_ATK = 5, COOP_HP = 5;   // 多人闖關：銀河幣換算係數、小怪與 Boss 的攻擊／血量倍率
 // 軍械商店「全體升級」：依目前等級查表（成語列 1→6、磁吸字塊 0→10、暗物質回收 0→5）
 const SLOT_COST = [150, 500, 1500, 4500, 12000], MAGNET_COST = [300, 900, 2800, 8000, 20000, 50000, 125000, 310000, 780000, 1950000],   // Lv1～5 原價不變；Lv6～10 每級約 ×2.5 往上加
@@ -3995,10 +4003,10 @@ const online = window.online = {
                     if (o.msgs[me] > 60) return 0;   // 單日計數上限，避免文件無限變大
                     o.msgs[me] = (o.msgs[me] | 0) + 1;
                     const a = o.msgs[me] || 0, b = o.msgs[peer] || 0, want = (a >= 1 && b >= 1 ? 1 : 0) + (a + b >= 20 && a >= 3 && b >= 3 ? 1 : 0);
-                    gain = Math.max(0, Math.min(1, want - o.chatPts, this.BOND_CHAT - o.chatPts, CAP - o.dayPts)); o.chatPts += gain;
+                    gain = Math.max(0, Math.min(1, want - o.chatPts, this.BOND_CHAT - o.chatPts, CAP - o.dayPts, BOND_MAX - o.pts)); o.chatPts += gain;
                 } else {
                     if (o.keys.includes(key)) return 0; o.keys.push(key); if (o.keys.length > 20) o.keys.shift();
-                    gain = Math.max(0, Math.min(1, this.BOND_TEAM + XB - o.teamPts, CAP - o.dayPts)); o.teamPts += gain;
+                    gain = Math.max(0, Math.min(1, this.BOND_TEAM + XB - o.teamPts, CAP - o.dayPts, BOND_MAX - o.pts)); o.teamPts += gain;
                 }
                 o.dayPts += gain; o.pts += gain; tx.set(ref, o); return gain;
             };
@@ -4407,7 +4415,7 @@ const online = window.online = {
             4: ['雙機同體：前後包抄的兩台戰機，共用同一條血條。', '全向火網的環陣號可以同時照顧前後兩個方向。', ['nova']],
             5: ['免疫子彈，擊中會累積 Boss 怒氣（2000 次命中）；怒氣滿時 Boss 會在螢幕中快速橫衝直撞 15 秒，被碰到的人損失 1/5 最大血量（碰撞後短暫無敵）。每 10 秒放出大量成語塊，成語傷害每次扣 1/10 血量。', '用射速不高、無追蹤的戰機可以少累積怒氣；Boss 橫衝直撞時專心閃躲，盡量靠成語輸出。', ['blaze', 'assassin']],
             6: ['砲彈越大傷害越高（20～20000），爆擊率也越高。', '烈焰號的巨彈傷害最高。', ['blaze']],
-            7: ['單發傷害不限，但射手的連擊（每秒命中 Boss 的次數）必須維持在每秒 18 次以上，才會對 Boss 造成傷害。', '選射速快、多彈道的戰機：連射號、星藍號、堡壘號都容易湊滿連擊；單發重擊但射速慢的戰機湊不到連擊。', ['storm', 'star', 'bastion', 'lance']],
+            7: ['Boss 每 5 秒會生成一面護盾，可擋下 80 發子彈；就算上一面還沒被打破，也會直接補滿成 80。護盾存在時，子彈、雷射等攻擊都無法傷害 Boss，只有護盾被打破後、到下一次補滿之前的空檔才能正常造成傷害。友情震波可以無視護盾直接造成傷害。', '射速快、彈道多的戰機破盾最快（連射號、星藍號、堡壘號）；破盾越早，空檔越長，輸出時間也越多。', ['storm', 'star', 'bastion', 'lance']],
             8: ['反彈裝甲：每次受到傷害有 3% 機率反擊，我方損失 20% 血量。穿甲彈與穿甲效果成語不會觸發反彈。', '穿甲號最安全；其他戰機搭配穿甲成語。', ['lance']],
             9: ['Boss 會隨機分裂與合併，滿場高速移動；每 30 秒定點停住 12 秒，每 5 秒鎖定三個目標狙擊（移動可閃避），並放出中量彈幕。彈幕會抵銷我方子彈（暗殺號狙擊、烈焰號大彈除外）。', '用烈焰號大彈或暗殺號狙擊輸出；一直移動閃避鎖定。', ['blaze', 'assassin']]
         };
@@ -4491,12 +4499,13 @@ const online = window.online = {
             const txf = async tx => {   // 同一筆交易：確認今天還沒買（以伺服器上的紀錄為準）＋記錄今天已買＋增加羈絆值
                 const us = await tx.get(uref), bs = await tx.get(bref);
                 if ((us.exists ? us.data() : {}).bsDay === day) throw new Error('BS_DONE');
+                if (((bs.exists ? bs.data().pts : 0) | 0) >= BOND_MAX) throw new Error('BOND_MAX');   // 已達上限：不扣暗物質
                 tx.set(uref, { bsDay: day, bsItem: k }, { merge: true });
-                tx.set(bref, { members: [me, peer].sort(), pts: ((bs.exists ? bs.data().pts : 0) | 0) + it.pts }, { merge: true });
+                tx.set(bref, { members: [me, peer].sort(), pts: Math.min(BOND_MAX, ((bs.exists ? bs.data().pts : 0) | 0) + it.pts) }, { merge: true });
             };
             try { await db.runTransaction(txf); }
             catch (e0) {   // 第一次建立羈絆文件被規則擋下時，沿用聊天羈絆的做法：先建立空文件再重試一次
-                if ((e0 && e0.message) === 'BS_DONE' || !/permission|insufficient/i.test(String(e0 && (e0.code || e0.message))) || (this._bondInit && this._bondInit[bref.id])) throw e0;
+                if ((e0 && (e0.message === 'BS_DONE' || e0.message === 'BOND_MAX')) || !/permission|insufficient/i.test(String(e0 && (e0.code || e0.message))) || (this._bondInit && this._bondInit[bref.id])) throw e0;
                 (this._bondInit = this._bondInit || {})[bref.id] = 1;
                 await bref.set({ members: [me, peer].sort(), pts: firebase.firestore.FieldValue.increment(0) }, { merge: true });
                 await db.runTransaction(txf);
@@ -4506,6 +4515,7 @@ const online = window.online = {
             G.closeDlg(); try { sfx.playBuy(); } catch (_) {}
             G.upToast(`已送出「${it.name}」給 ${esc(f.name)}，羈絆值 +${it.pts}`); G.keepScroll(() => G.renderShop());
         } catch (e) {
+            if (e && e.message === 'BOND_MAX') { G.closeDlg(); toast(`你們的羈絆值已達上限 ${BOND_MAX}，不需要再送禮`); return; }
             if (e && e.message === 'BS_DONE') { this.profile.bsDay = day; this.profile.bsItem = 'x'; G.closeDlg(); toast('今天已經購買過羈絆禮物了（可能是在另一台裝置）'); G.keepScroll(() => G.renderShop()); }
             else { console.warn('bondShop', e); toast(/permission|insufficient/i.test(String(e && (e.code || e.message))) ? '購買被拒絕：請把最新的 firestore.rules 貼到 Firebase 主控台並發佈' : '購買失敗：' + errMsg(e), 6000); }
         } finally { this._bsBusy = false; }
@@ -5282,6 +5292,9 @@ const coop = {
             const tx = b.pos.x, ty = Math.max(16, b.pos.y - b.size * 0.5 - 14), I = this.twInfo();
             ctx.save(); ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.font = 'bold 15px ' + KAI_FONT; ctx.fillStyle = '#ffd700'; const t = TWIN_RULE[b.stage] || ''; ctx.strokeText(t, tx, ty); ctx.fillText(t, tx, ty);
             if (b.stage === 5 && I) { const f = Math.min(1, I[0] / I[1]); ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(tx - 70, ty + 8, 140, 8); ctx.fillStyle = '#ff3344'; ctx.fillRect(tx - 70, ty + 8, 140 * f, 8); ctx.font = 'bold 13px ' + KAI_FONT; ctx.fillStyle = '#ff9a9a'; ctx.strokeText(`怒氣 ${I[0]} / ${I[1]}`, tx, ty + 30); ctx.fillText(`怒氣 ${I[0]} / ${I[1]}`, tx, ty + 30); }
+            if (b.stage === 7 && I && I[3]) { const up = I[3][0] > 0, tt = up ? `Boss 護盾 ${I[3][0]} / 80　${I[3][1].toFixed(1)} 秒後補滿` : `護盾破裂！${I[3][1].toFixed(1)} 秒後補滿，快輸出`;
+                if (up) { ctx.save(); ctx.globalAlpha = 0.5 + 0.2 * Math.sin(g.bgClock * 6); ctx.strokeStyle = '#66ccff'; ctx.lineWidth = 6; ctx.shadowBlur = 16; ctx.shadowColor = '#66ccff'; ctx.beginPath(); ctx.arc(b.pos.x, b.pos.y, b.radius * 1.4, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+                ctx.font = 'bold 18px ' + KAI_FONT; ctx.fillStyle = up ? '#66ccff' : '#7dff9a'; ctx.strokeText(tt, tx, ty + 26); ctx.fillText(tt, tx, ty + 26); }
             if (b.stage === 9 && I && I[2]) I[2].forEach(m => { const k = Math.max(0, Math.min(1, m[2] / (m[3] || 1))); ctx.save(); ctx.strokeStyle = `rgba(255,50,70,${0.4 + 0.5 * (1 - k)})`; ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(b.pos.x, b.pos.y); ctx.lineTo(m[0], m[1]); ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.arc(m[0], m[1], 24 + 40 * k, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.arc(m[0], m[1], 5, 0, Math.PI * 2); ctx.fillStyle = '#ff3344'; ctx.fill(); ctx.restore(); });
             ctx.restore(); return;
         }
@@ -5475,7 +5488,7 @@ const coop = {
         g.showFloatText('✦ 友情震波！', WORLD.w / 2, WORLD.h * 0.45, '#ffd700'); sfx.playExplosion && sfx.playExplosion();
     },
     twinHit(b, n, pf, hit, src, crit) {   // 回傳 false＝這一發無效；數字／{n,crit}＝改成這個傷害；undefined＝照常
-        if (this._twPass) return n;
+        if (this._twPass) return n;   // 成語衝擊／友情震波：無視 Boss 的護盾與各關限制
         const st = b.tw || G.currentStage, sid = src && src.sid, owner = (src && src.owner) || this.cur;
         const P = this.P[owner], S0 = P ? (P.host ? G : P.s) : null, rnd = (a, c) => a + Math.random() * (c - a);
         const isPierce = () => !!(pf || (src && src.pierce) || (S0 && S0.pierceTimer > 0));
@@ -5499,11 +5512,12 @@ const coop = {
             if (!hit || !src) return n; const R0 = Math.min(...BULLET_SIZES), R1 = Math.max(...BULLET_SIZES) * (typeof BLAZE_SCALE === 'number' ? BLAZE_SCALE : 1) * 1.2, t = Math.max(0, Math.min(1, ((src.radius || R0) - R0) / Math.max(1, R1 - R0)));
             let v = 0.2 + 199.8 * t, c = 0; if (Math.random() < t) { c = rnd(1.5, 3); v *= c; } return { n: v, crit: c };
         }
-        if (st === 7) {   // G：傷害不限；只要該射手的連擊（最近 1 秒命中 Boss 的次數）達 18 次以上就有傷害
-            if (!hit || !S0) return n;
-            const now = G.runClock || 0, cb = (b.cmb = b.cmb || {}), a = (cb[owner] = cb[owner] || []);
-            a.push(now); while (a.length && now - a[0] > 1) a.shift();   // 每一發命中都算連擊（不論傷害夠不夠），只保留最近 1 秒
-            return a.length >= 18 ? n : false;
+        if (st === 7) {   // G：Boss 護盾——每 5 秒補滿成 80 發（沒打破也補滿）；護盾存在時一律無傷害，打破後到下次補滿前才能輸出
+            if (b.shd > 0) {
+                if (hit) { b.shd--; if (b.shd <= 0) { b.shd = 0; G.showFloatText('護盾破裂！趁現在輸出', b.pos.x, b.pos.y + 90, '#7dff9a'); this.wave(b.pos.x, b.pos.y, b.radius * 1.6, 0.7); } }   // 每一發子彈命中扣 1
+                return false;
+            }
+            return n;
         }
         if (st === 8) {   // H：反彈裝甲（穿甲彈、穿甲成語不會觸發）
             if (hit && !isPierce() && Math.random() < 0.03) { this.ctx(owner, () => { if (G.invincibleTimer <= 0 && G.hp > 0) { this.dmgP(owner, G.maxHp * 0.2); G.invincibleTimer = 0.5; G.showFloatText('反彈！-20%', this.posOf(owner).x, this.posOf(owner).y - 40, '#ff4d6d'); } }); }
@@ -5525,6 +5539,10 @@ const coop = {
             b.dashT -= dt; b.rage = Math.max(0, Math.round(2000 * b.dashT / 15));
             this.aliveIds().forEach(id => { const p = this.posOf(id); if (Math.hypot(p.x - b.pos.x, p.y - b.pos.y) < b.radius * 1.3 + 14) this.ctx(id, () => { if (G.invincibleTimer <= 0 && G.hp > 0) { this.dmgP(id, G.maxHp * 0.2); G.invincibleTimer = 1; G.showFloatText('被撞！-20%', p.x, p.y - 40, '#ff4d6d'); } }); });
             if (b.dashT <= 0) { b.dashT = 0; b.rage = 0; b.vx = 0; b.vy = 0; b.rt = null; g.showFloatText('Boss 冷靜下來了', W / 2, H * 0.45, '#7dff9a'); }
+        }
+        if (st === 7 && b.pos.y > 0) {   // G：每 5 秒固定補滿護盾（80 發），不論上一面有沒有被打破
+            if (b.shT === undefined) { b.shT = 5; b.shd = 0; }
+            b.shT -= dt; if (b.shT <= 0) { b.shT += 5; if (b.shT < 0) b.shT = 5; b.shd = 80; g.showFloatText('Boss 護盾補滿！（擋 80 發）', b.pos.x, b.pos.y + 90, '#66ccff'); this.wave(b.pos.x, b.pos.y, b.radius * 1.6, 0.6); }
         }
         if (st === 5 && b.pos.y > 0) {   // E：每 10 秒放出大量成語塊
             b.blkT = (b.blkT === undefined ? 4 : b.blkT) - dt;
@@ -5550,7 +5568,7 @@ const coop = {
         const g = G; if (this._feFire) { this._feFire = false; this.twinWave(); }
         if (g.currentStage === 9 && g.boss) { const cp = g.bullets.pool.filter(o => o.active && !o.isPlayer && o.cancelP); if (cp.length) g.bullets.pool.forEach(b => { if (!b.active || !b.isPlayer || b.big || b.sid === 'assassin') return; if (cp.some(o => Math.hypot(b.pos.x - o.pos.x, b.pos.y - o.pos.y) < b.radius + o.radius)) b.active = false; }); }   // 子彈抵銷：烈焰號大彈、暗殺號狙擊不受影響
     },
-    twInfo() { const b = G.boss; if (!b || !G.twinMode) return null; if (G.coopHost) return [b.rage | 0, 2000, (b.marks || []).map(m => [m.x, m.y, m.t, m.max])]; return this.twS; },
+    twInfo() { const b = G.boss; if (!b || !G.twinMode) return null; if (G.coopHost) return [b.rage | 0, 2000, (b.marks || []).map(m => [m.x, m.y, m.t, m.max]), [b.shd | 0, Math.max(0, b.shT || 0)]]; return this.twS; },
     dmgP(id, raw) {   // 在該隊員的狀態下承受傷害：計入「承受傷害」貢獻
         if (G.clearSafe()) return;
         const g = G, had = g.hp + g.shield; g.hurt(raw); this.credit(id, 'tank', Math.min(had, raw));
@@ -5626,7 +5644,7 @@ const coop = {
         S.ST = {}; ids.forEach(id => { const s = this.stats[id] || {}; S.ST[id] = [ri(s.dmg || 0), ri(s.tank || 0), ri(s.chr || 0)]; });
         if (g.shock && g.shock !== this._shk) { this._shk = g.shock; this.evq.push(['sh', ri(g.shock.x), ri(g.shock.y)]); }
         S.V = this.evq.splice(0, 40); this.evq.length = 0;
-        const ca = this.cast; S.FE = G.twinMode ? [this.fe | 0, this.feNeed | 0] : 0; S.TW = G.twinMode && g.boss ? [g.boss.rage | 0, 2000, (g.boss.marks || []).map(m => [ri(m.x), ri(m.y), r1(m.t), r1(m.max)])] : 0;
+        const ca = this.cast; S.FE = G.twinMode ? [this.fe | 0, this.feNeed | 0] : 0; S.TW = G.twinMode && g.boss ? [g.boss.rage | 0, 2000, (g.boss.marks || []).map(m => [ri(m.x), ri(m.y), r1(m.t), r1(m.max)]), [g.boss.shd | 0, r1(Math.max(0, g.boss.shT || 0))]] : 0;
         S.cs = ca && ca.label ? [ca.n, ca.nm, ca.idiom.word, ca.idiom.desc, ca.label, ca.text, r1(ca.t)] : 0;
         // 雙通道：① web 直連（WebRTC，最快）　② Realtime Database（比 Firestore 快很多，直連不通或塞車時自動接手）。隊員用畫面序號去重，兩條路同時到也沒關係
         const str = JSON.stringify(S), direct = this.rtcWorld(str), R = this.rtc, now = performance.now(), lag = now - (this._lagT || -1e9) < 3000;
