@@ -1,6 +1,6 @@
 {
- "version": "20261218c",
- "built": "2026-12-18T06:23:02.000Z",
+ "version": "20261218g",
+ "built": "2026-12-18T06:36:10.000Z",
  "files": {
   "assets/badge/boss.png": [
    "7731da98d144f620",
@@ -482,6 +482,10 @@
    "d82c6650fbed96c3",
    361137
   ],
+  "assets/ship_aurora.png": [
+   "062a5423b7556a87",
+   495918
+  ],
   "assets/ship_bastion.png": [
    "c7ac4e8ea812c135",
    153702
@@ -515,8 +519,8 @@
    95281
   ],
   "index.html": [
-   "9aba66a8bcb536cb",
-   705614
+   "3e7dffeecd60b05c",
+   709860
   ],
   "manifest.webmanifest": [
    "9b157f48a270380d",
