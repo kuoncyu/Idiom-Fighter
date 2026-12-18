@@ -448,6 +448,8 @@ const APP_VERSION = '20261217d', APP_AUTHOR = '郭柏宏';
 const CHANGE_KEEP = 5;
 const CHANGELOG = [
     { v: '20261217d', items: [
+        '雙星挑戰第 25 關（白鯨）降低難度：單發傷害不再限制，只要射手的連擊維持每秒 18 次以上，就會對 Boss 造成傷害。',
+        '修正並整理圖鑑、新手教學與各提示頁面的說明文字，使其與實際效果一致、語句更好讀（例如離線資料包大小、多人闖關的復活方式、「狙擊號」更正為「暗殺號」等）。',
         '雙星挑戰第 25 關（白鯨）規則調整：單發傷害要高於 3000，而且射手的連擊要維持每秒 20 次以上，兩個條件同時成立才會對 Boss 造成傷害（原本是二選一）。',
     ] },
     { v: '20261217b', items: [
@@ -563,7 +565,7 @@ const TWIN_HP = 1.5, TWIN_ATK = 1.3, TWIN_BOND = 100, TWIN_FE_MAX = 6000, TWIN_F
 const twinNeed = bond => Math.max(TWIN_FE_MIN, Math.min(TWIN_FE_MAX, TWIN_FE_MAX - Math.max(0, (bond | 0) - TWIN_BOND) * 20));
 const TWIN_BOSS_NAMES = { 1:'時砂', 2:'熔炮', 3:'岩燼', 4:'雙璧', 5:'赤核', 6:'銅牙', 7:'白鯨', 8:'晶棘', 9:'蒼瞳' };   // 雙星挑戰 Boss 名稱（依第 19～27 關的 Boss 圖：金色沙漏蛋／熔岩巨砲／黑岩裂隙／紫電雙子艦／赤紅核心／銅球砲塔／白色艦艇／水晶尖刺／藍色多眼艦）
 const TWIN_LET = ['19', '20', '21', '22', '23', '24', '25', '26', '27'];   // 雙星關卡的顯示編號（第 19～27 關）
-const TWIN_RULE = { 1: '19・免疫子彈，只吃成語傷害（每次 1/10 血量）', 2: '20・免疫穿甲號／穿甲彈；堡壘號重擊、對砲彈只受 1 傷害', 3: '21・傷害 < 8000 無效；烈焰號 ×10、暗殺號 ×5（必爆擊），其餘 ×1/5', 4: '22・雙機同體（前後包抄）・共用血條', 5: '23・免疫子彈；怒氣滿時橫衝直撞 15 秒（碰到損失 1/5 血量），成語傷害 1/10 血量', 6: '24・砲彈越大，傷害與爆擊率越高', 7: '25・單發傷害高於 3000，且連擊維持每秒 20 次以上才有傷害', 8: '26・反彈裝甲：非穿甲攻擊 3% 觸發反擊 20%', 9: '27・隨機分裂／合併、滿場狂奔、定點三連狙擊、彈幕可抵銷我方子彈' };
+const TWIN_RULE = { 1: '19・免疫子彈，只吃成語傷害（每次 1/10 血量）', 2: '20・免疫穿甲號／穿甲彈；堡壘號重擊、對砲彈只受 1 傷害', 3: '21・傷害 < 8000 無效；烈焰號 ×10、暗殺號 ×5（必爆擊），其餘 ×1/5', 4: '22・雙機同體（前後包抄）・共用血條', 5: '23・免疫子彈；怒氣滿時橫衝直撞 15 秒（碰到損失 1/5 血量），成語傷害 1/10 血量', 6: '24・砲彈越大，傷害與爆擊率越高', 7: '25・傷害不限，連擊維持每秒 18 次以上才有傷害', 8: '26・反彈裝甲：非穿甲攻擊 3% 觸發反擊 20%', 9: '27・隨機分裂／合併、滿場狂奔、定點三連狙擊、彈幕可抵銷我方子彈' };
 const COIN_K = 0.02, COOP_ATK = 5, COOP_HP = 5;   // 多人闖關：銀河幣換算係數、小怪與 Boss 的攻擊／血量倍率
 // 軍械商店「全體升級」：依目前等級查表（成語列 1→6、磁吸字塊 0→10、暗物質回收 0→5）
 const SLOT_COST = [150, 500, 1500, 4500, 12000], MAGNET_COST = [300, 900, 2800, 8000, 20000, 50000, 125000, 310000, 780000, 1950000],   // Lv1～5 原價不變；Lv6～10 每級約 ×2.5 往上加
@@ -1487,14 +1489,15 @@ class Game {
         this.st = { dmg: st.dmg, interval: st.iv, pen: st.pen, crit: st.crit, len: st.len || 0 }; this.maxHp = st.hp; this.player.speed = st.spd; this.player.radius = S.r;
         this.weaponLvl = this.lvOf(S.id, 'dmg'); this.covLv = this.lvOf(S.id, 'cov'); this.skin = SHIPS.indexOf(S); Object.assign(this, this.badgeFields());
     }
-        summonAllies() {   // 呼叫友軍：已擁有（不含目前出戰）的戰機；若沒有其他戰機，派出基礎僚機
+        summonAllies() {   // 呼叫友軍：從已擁有（不含目前出戰）的戰機中隨機派出 2 架，不足用星藍號補滿
         if (this.coopMode && this.coopAl && this.coopAl.length) {   // 多人闖關（同機／連線）：固定 2 名友軍，以「發動者自己」的戰艦為準（見 coop.allyPacks）；不足 2 艘其他戰艦就補 1 級星藍號
             this.allies = this.coopAl.slice(0, 2).map((st, i, a) => { const S = this.ship(st.sid), hp = Math.round(st.hp);
                 return { sid: st.sid, slot: i, pos: new Vec2(this.player.pos.x + (i - (a.length - 1) / 2) * 110, WORLD.h + 70 + i * 16), enter: true, hp, maxHp: hp, pen: st.pen, crit: st.crit, dmg: st.dmg, iv: st.iv / 1000, spd: st.spd, wl: st.wl, cv: st.cov, cd: 0, radius: S.r + 2 }; });
             this.allyTimer = 15; this.showFloatText('友軍出動！', this.player.pos.x, this.player.pos.y - 90, '#7ad7ff'); return;
         }
         const others = SHIPS.filter(S => this.fleet[S.id].own && S.id !== this.shipId);
-        const list = (others.length ? others : [this.ship('star')]).slice(0, 3);
+        for (let i = others.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [others[i], others[j]] = [others[j], others[i]]; }   // 從已擁有的其他戰機中隨機挑選
+        const list = others.slice(0, 2); while (list.length < 2) list.push(this.ship('star'));   // 固定 2 名友軍，不足的用星藍號補滿
         this.allies = list.map((S, i) => {
             const st = this.statsOf(S.id), hp = Math.round(st.hp);
             return { sid: S.id, slot: i, pos: new Vec2(this.player.pos.x + (i - (list.length - 1) / 2) * 80, WORLD.h + 70 + i * 16), enter: true,
@@ -4325,11 +4328,11 @@ const online = window.online = {
         if (tab === 'music') jukebox.ui();
     },
     dexIdiom(eff, word) {
-        const DOC = { BOMB_BOOST: ['全螢幕爆破', '清空畫面敵彈與小型敵機並有爆炸動畫；對 Boss 傷害最高為其滿血的 1/4。'], INVINCIBLE: ['無敵', '10 秒內不會受到傷害。'],
-            SHIELD: ['護盾', '獲得相當於最大血量 40% 的護盾（可累積，上限為最大血量），受到傷害時先扣護盾，會一直存在直到被打光；PK 對戰中被穿甲彈命中會損失一半護盾。'], PIERCE: ['穿甲彈', '30 秒內，對有裝甲（護盾）的敵人造成 2～3 倍傷害。'],
+        const DOC = { BOMB_BOOST: ['全螢幕爆破', '清除畫面上所有敵彈與敵機，並伴隨爆炸動畫。對 Boss 造成其最大血量 25% 的傷害，但單次最多 30000。'], INVINCIBLE: ['無敵', '10 秒內不會受到傷害。'],
+            SHIELD: ['護盾', '獲得相當於最大血量 40% 的護盾（可累積，上限為最大血量），受到傷害時先扣護盾，會一直存在直到被打光；PK 對戰中被穿甲彈命中會損失一半護盾。'], PIERCE: ['穿甲彈', '30 秒內，攻擊有護盾的敵人會造成 2～3 倍傷害，並額外扣除目標最大血量的 1%。'],
             MISSILE: ['追蹤導彈', '10 秒內主炮子彈會自動追蹤：先打血量少的敵機，沒有敵機才打字卡。'], LASER_BEAM: ['貫穿雷射', '3 秒的直線雷射，持續貫穿傷害。'],
-            HEAL: ['治療', '立刻回復最大血量的 30%。'], SLOW_TIME: ['時緩', '6 秒內敵機與敵彈的速度大幅減慢。'], ALLY: ['呼叫友軍', '15 秒內召喚其他已擁有的戰機協助射擊與蒐集字卡，血量歸零或時間到就消失。多人闖關：固定派出 2 名友軍；若有隊友倒下，改為救人——1 人倒下，隊友滿血回歸；2 人倒下，兩人以半血復活。'],
-            LIFESTEAL: ['吸血', '10 秒內，我方子彈（含友軍）每次命中敵人就回血：回復量為該發傷害的 15%，且每發最多只回自身最大血量的 1%。雷射與全螢幕爆破不算；傷害被 Boss 護盾或護甲擋成 0 時不回血，血量已滿也不會回。PK 對戰中同樣有效，但每次發動最多回復自身最大血量的 30%，回滿就提前結束吸血。'] };
+            HEAL: ['治療', '立刻回復最大血量的 30%。'], SLOW_TIME: ['時緩', '6 秒內，敵機與敵彈的速度降為原本的 40%。'], ALLY: ['呼叫友軍', '15 秒內，從你擁有的其他戰機中隨機召喚 2 架協助射擊與蒐集字卡；不足 2 架的部分用星藍號補滿（例如只有 1 台戰機，就派出 2 架星藍號）。友軍血量歸零或時間到就會消失。多人闖關：固定派出 2 名友軍；若有隊友倒下，改為救人。1 人倒下時，該隊友以滿血回歸；2 人（含）以上倒下時，他們以半血復活。'],
+            LIFESTEAL: ['吸血', '10 秒內，我方子彈（含友軍）每次命中敵人就會回血：回復量為該發傷害的 15%，且每發最多回復自身最大血量的 1%。雷射與全螢幕爆破不會觸發吸血；傷害被 Boss 的護盾或護甲擋成 0 時不回血，血量已滿也不回。PK 對戰中同樣有效，但每次發動最多回復自身最大血量的 30%，回滿就提前結束吸血。'] };
         const COL = { BOMB_BOOST: '#ff5a36', INVINCIBLE: '#ffd400', SHIELD: '#4aa3ff', PIERCE: '#c0c8d8', MISSILE: '#ff8c1a', LASER_BEAM: '#ff3bd4', HEAL: '#35e08a', SLOW_TIME: '#8f7bff', ALLY: '#00e5ff', LIFESTEAL: '#ff5c8a' };
         eff = eff || 'BOMB_BOOST'; const list = CONFIG.IDIOMS.filter(i => i.effect === eff), info = word && IDIOM_INFO[word], c = COL[eff] || '#fff', n = list.length, k = list.findIndex(i => i.word === word);
         const go = d => `online.renderDex('idiom','${eff}','${list[(k + d + n) % n].word}')`;
@@ -4378,7 +4381,7 @@ const online = window.online = {
         const MV = { hover: '懸停漂移', sweep: '左右橫掃', orbit: '橢圓環繞', dash: '隨機衝刺', chase: '追蹤玩家', zigzag: '快速折返' }, SH = { aim: '瞄準單發', aim3: '三連瞄準', burst: '扇形彈', ring: '環形彈', spiral: '螺旋彈', rain: '雨狀彈', wall: '彈牆（留缺口）', curtain: '密集彈幕' };
         const AF = { combo: ['連擊護盾', '🛡'], heavy: ['重擊護甲', '🪨'], aegis: ['破甲彈', '🔱'], quad: ['四機同體', '✚'], wide: ['巨艦', '🚢'], final: ['終焉', '☠'] };
         const REC = { combo: ['storm'], heavy: ['assassin', 'blaze', 'lance'], aegis: ['bastion'], quad: ['nova'], wide: ['wind'], final: ['bastion', 'storm', 'assassin', 'wind'] };
-        const WHY = { combo: '護盾在時傷害為 0，要全隊在 1 秒內湊足命中數才破盾 → 射速最快的連射號破盾最快，其他隊友趁破盾空檔輸出。', heavy: '單發傷害低於門檻一律 0 → 靠單發重擊的狙擊號、烈焰號、穿甲號輸出，輕彈戰機改負責撿字卡與吸引火力。', aegis: 'Boss 子彈對一般戰機傷害 ×3，堡壘號只吃 1 點 → 隊友躲在堡壘號後面輸出，堡壘號負責擋。', quad: '上下左右四台共用一條血條，會被包夾 → 全向火網的環陣號最能同時照顧四個方向。', wide: '船體與螢幕同寬、無法移動、彈幕極密，擊中我方還會回血 → 靈活的疾風號負責穿梭閃躲，其他人集中火力速戰速決。', final: '每 ' + FINAL_FORM_T + ' 秒輪流切換連擊護盾／重擊護甲／破甲彈／吸能的簡化版 → 需要全隊依形態分工、隨時換人主攻。' };
+        const WHY = { combo: '護盾在時傷害為 0，要全隊在 1 秒內湊足命中數才破盾 → 射速最快的連射號破盾最快，其他隊友趁破盾空檔輸出。', heavy: '單發傷害低於門檻一律 0 → 靠單發重擊的暗殺號、烈焰號、穿甲號輸出，輕彈戰機改負責撿字卡與吸引火力。', aegis: 'Boss 子彈對一般戰機傷害 ×3，堡壘號只吃 1 點 → 隊友躲在堡壘號後面輸出，堡壘號負責擋。', quad: '上下左右四台共用一條血條，會被包夾 → 全向火網的環陣號最能同時照顧四個方向。', wide: '船體與螢幕同寬、無法移動、彈幕極密，擊中我方還會回血 → 靈活的疾風號負責穿梭閃躲，其他人集中火力速戰速決。', final: '每 ' + FINAL_FORM_T + ' 秒輪流切換連擊護盾／重擊護甲／破甲彈／吸能的簡化版 → 需要全隊依形態分工、隨時換人主攻。' };
         const hpOf = (st, N) => { const ty = BOSS_TYPES[st], M = bossMods(9, ty); return Math.round(5000 * M.hp * COOP_HP * (1 + 0.08 * (st - 1)) * (0.75 + 0.25 * N)) * SHOW; };
         const fmt = n => n.toLocaleString('en-US');
         const intro = `<div class="cx-card" style="--c:#00e5ff"><div class="pic"><span style="font-size:2.6rem">🛰</span></div><div class="inf"><h3>多人闖關 Boss<small>2～3 人協力・難度第 10～18 關</small></h3><div class="t">用的是單機同一批 9 隻 Boss，但<b>難度從「比第 9 關更難」起跳</b>：血量與攻擊都是 <b>${COOP_HP} 倍</b>，血量再隨關卡與人數增加（3 人比 2 人更厚）。每隻 Boss 另有<b>專屬詞綴</b>，必須靠隊友分工、選對戰機才打得動。</div></div></div>`;
@@ -4401,7 +4404,7 @@ const online = window.online = {
             4: ['雙機同體：前後包抄的兩台戰機，共用同一條血條。', '全向火網的環陣號可以同時照顧前後兩個方向。', ['nova']],
             5: ['免疫子彈，擊中會累積 Boss 怒氣（2000 次命中）；怒氣滿時 Boss 會在螢幕中快速橫衝直撞 15 秒，被碰到的人損失 1/5 最大血量（碰撞後短暫無敵）。每 10 秒放出大量成語塊，成語傷害每次扣 1/10 血量。', '用射速不高、無追蹤的戰機可以少累積怒氣；Boss 橫衝直撞時專心閃躲，盡量靠成語輸出。', ['blaze', 'assassin']],
             6: ['砲彈越大傷害越高（20～20000），爆擊率也越高。', '烈焰號的巨彈傷害最高。', ['blaze']],
-            7: ['單發傷害必須高於 3000，而且射手的連擊（每秒命中 Boss 的次數）要維持在每秒 20 次以上；兩個條件同時成立才會造成傷害。', '要靠多彈道、射速快又夠痛的戰機：連射號、星藍號、堡壘號把攻擊與射速堆高；單發重擊但射速慢的戰機湊不到連擊。', ['storm', 'star', 'bastion', 'lance']],
+            7: ['單發傷害不限，但射手的連擊（每秒命中 Boss 的次數）必須維持在每秒 18 次以上，才會對 Boss 造成傷害。', '選射速快、多彈道的戰機：連射號、星藍號、堡壘號都容易湊滿連擊；單發重擊但射速慢的戰機湊不到連擊。', ['storm', 'star', 'bastion', 'lance']],
             8: ['反彈裝甲：每次受到傷害有 3% 機率反擊，我方損失 20% 血量。穿甲彈與穿甲效果成語不會觸發反彈。', '穿甲號最安全；其他戰機搭配穿甲成語。', ['lance']],
             9: ['Boss 會隨機分裂與合併，滿場高速移動；每 30 秒定點停住 12 秒，每 5 秒鎖定三個目標狙擊（移動可閃避），並放出中量彈幕。彈幕會抵銷我方子彈（暗殺號狙擊、烈焰號大彈除外）。', '用烈焰號大彈或暗殺號狙擊輸出；一直移動閃避鎖定。', ['blaze', 'assassin']]
         };
@@ -4514,12 +4517,12 @@ const online = window.online = {
         const stg = (n, on, lock) => `<div style="width:74px;height:44px;border-radius:6px;border:2px solid ${on ? 'var(--neon-gold)' : '#334'};${lock ? 'background:#0b0b22' : `background:linear-gradient(rgba(0,0,10,.35),rgba(0,0,10,.35)),url(assets/bg/stage${n}.jpg) center/cover`};font-size:.78rem;display:flex;align-items:flex-end;justify-content:center;text-shadow:0 0 4px #000,0 0 4px #000;padding-bottom:2px">${lock ? '🔒' : '第 ' + n + ' 關'}</div>`;
         const hpbar = (w, c) => `<div style="width:90px;height:7px;background:#222;border-radius:4px;overflow:hidden"><i style="display:block;height:7px;width:${w}%;background:${c}"></i></div>`;
         const S = [
-            ['移動與射擊', `${im('assets/player.png')}<div><div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或 <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></div><div>手機：手指拖曳</div></div>`, '戰機會自動射擊。鍵盤與觸控拖曳的移動速度一樣，升級「機動」可以變快。'],
-            ['打字卡、撿字元', `${im('assets/idiom_block.png', 'max-height:90px')}<span style="font-size:2rem">➜</span><span style="font-size:2.4rem;color:var(--neon-blue)">破</span>`, '射擊天上掉下來的字卡，會掉出一個字，飛過去撿起來。字卡只是機關，碰到不會受傷。'],
-            ['湊成語、發動招式', `${slotMock}<span style="font-size:1.6rem">➜</span><span><kbd>1</kbd>~<kbd>6</kbd></span>`, '字元集滿四字就會發光，按對應數字鍵（手機直接點）發動。每個招式都有 10 個以上的相關成語。'],
-            ['時間凍結與成語演示', `<div style="border:2px solid var(--neon-gold);border-radius:10px;padding:10px 16px;text-align:center"><div style="font-size:1.8rem;color:var(--neon-gold);letter-spacing:.2em">破釜沉舟</div><div class="muted">解釋或造句 5 秒</div></div>`, '發動後全場凍結 5 秒（敵機、子彈、背景都不會動），畫面會逐字浮現該成語的解釋或造句，結束後才發動招式。'],
-            ['十種招式', `<div style="text-align:left;line-height:1.7;font-size:.9rem">爆破・無敵・護盾<br>穿甲彈・追蹤導彈・貫穿雷射<br>治療・時緩・呼叫友軍・<span style="color:#ff5c8a">吸血</span></div>`, '到大廳的「圖鑑」可以查成語、我方與敵方戰機、Boss，點成語還能看解釋與造句，音樂庫可以重聽所有關卡音樂。'],
-            ['血條與護盾', `${im('assets/player.png', 'max-height:80px')}<div style="width:90px"><div style="height:8px;background:#33ff88"></div><div style="height:6px;margin-top:3px;background:#4dd2ff;width:60%"></div></div>`, '血條在戰機後方，護盾在血條下方；受到傷害時護盾先抵掉。敵機的血條在它上方。'],
+            ['移動與射擊', `${im('assets/player.png')}<div><div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或 <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></div><div>手機：手指拖曳</div></div>`, '戰機會自動射擊，你只要專心移動。鍵盤與觸控拖曳的移動速度相同，升級「機動」可以讓戰機更快。'],
+            ['打字卡、撿字元', `${im('assets/idiom_block.png', 'max-height:90px')}<span style="font-size:2rem">➜</span><span style="font-size:2.4rem;color:var(--neon-blue)">破</span>`, '射擊從上方落下的字卡，打爆後會掉出一個字，飛過去把它撿起來。字卡本身不會傷害你，碰到也沒關係。'],
+            ['湊成語、發動招式', `${slotMock}<span style="font-size:1.6rem">➜</span><span><kbd>1</kbd>~<kbd>6</kbd></span>`, '集滿四個字，成語就會發光。按下對應的數字鍵（手機直接點）即可發動。每種招式都有 10 個以上的成語可以湊。'],
+            ['時間凍結與成語演示', `<div style="border:2px solid var(--neon-gold);border-radius:10px;padding:10px 16px;text-align:center"><div style="font-size:1.8rem;color:var(--neon-gold);letter-spacing:.2em">破釜沉舟</div><div class="muted">解釋或造句 5 秒</div></div>`, '發動成語後，全場會凍結 5 秒（敵機、子彈、背景都不會動），同時畫面逐字顯示該成語的解釋或造句。顯示完畢後，招式才會生效。'],
+            ['十種招式', `<div style="text-align:left;line-height:1.7;font-size:.9rem">爆破・無敵・護盾<br>穿甲彈・追蹤導彈・貫穿雷射<br>治療・時緩・呼叫友軍・<span style="color:#ff5c8a">吸血</span></div>`, '以上是十種招式的名稱。到大廳的「圖鑑」，可以查詢成語、我方與敵方戰機、Boss 的資料；點成語能看解釋與造句，音樂庫則可以重聽所有關卡音樂。'],
+            ['血條與護盾', `${im('assets/player.png', 'max-height:80px')}<div style="width:90px"><div style="height:8px;background:#33ff88"></div><div style="height:6px;margin-top:3px;background:#4dd2ff;width:60%"></div></div>`, '你的血條與護盾顯示在畫面上；受到傷害時，會先扣護盾，護盾沒了才扣血。敵機的血條則顯示在它的上方。'],
             ['敵機與 Boss', `${im('assets/enemy_scout.png', 'max-height:70px')}${im('assets/enemy_bomber.png', 'max-height:70px')}${im('assets/boss_1.png', 'max-height:110px')}`, `小關有多種敵機（俯衝、蜂群、狙擊、轟炸、護衛…）。Boss 各有名字與類型：${bossLabel(1)}皮薄但傷害高、${bossLabel(2)}血厚、${bossLabel(3)}彈幕密集。`],
             ['暗物質、軍械商店與戰機', `${im('assets/ship_wind.png', 'max-height:80px')}${im('assets/ship_bastion.png', 'max-height:80px')}${im('assets/ship_blaze.png', 'max-height:80px')}`, '打敗敵人得到暗物質，可到「軍械商店」買戰機，到「戰機管理」升級；每種戰機能力上限不同。出戰前大廳會推薦適合的戰機。裝載「成就徽章」還能打折、多拿暗物質（見後面的徽章說明）。'],
             ['好友羈絆禮物（軍械商店）', `<div style="width:100%;max-width:430px;display:flex;flex-direction:column;gap:6px">
@@ -4538,7 +4541,7 @@ const online = window.online = {
                 ${box(`<span class="muted">房間密碼</span> <b style="color:var(--neon-gold);letter-spacing:.3em;font-size:1.3rem">4827</b>　${chip('邀請好友', '#7dffb0')}`, '#00b09b')}</div>`,
                 `2～3 人協力（禁止單人）。有兩種玩法：①「連線對戰 → 闖關對戰」遠端組隊，房主建立房間後，可從好友列表直接邀請，或把 4 位數房間密碼告訴隊友輸入加入；②「同機多人闖關」2～3 人共用同一個鍵盤，玩家 1 是主控端，其他人可再登入自己的帳號用自己的戰機，沒登入的是訪客（不領獎勵）。同機模式全程不連線，結束才把銀河幣寫入各帳號。`],
             ['多人闖關：規則', `<div style="width:100%;text-align:center"><div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">${chip('🛡 連擊護盾', '#ff6b6b')}${chip('🪨 重擊護甲', '#ffb347')}${chip('🔱 破甲彈', '#7ad7ff')}${chip('✚ 四機同體', '#c792ff')}${chip('🚢 巨艦', '#7dffb0')}</div><div class="muted" style="margin-top:8px;font-size:.85rem">Boss 專屬能力，需要隊友分工</div></div>`,
-                `關卡是第 10～18 關，小怪與 Boss 血量、攻擊都是 5 倍。成語列全隊共用，誰發動，效果就落在誰身上；任何人發動時<b>所有玩家暫停 5 秒</b>，等成語顯示完畢才發動。倒下的隊友要等 Boss 被打倒、進入下一關才會以半血復活。掉落的是「銀河幣」，結算時依貢獻（承受傷害＞輸出＞蒐集字卡）分配，可在機庫突破戰機的等級上限。`],
+                `關卡是第 10～18 關，小怪與 Boss 血量、攻擊都是 5 倍。成語列全隊共用，誰發動，效果就落在誰身上；任何人發動時<b>所有玩家暫停 5 秒</b>，等成語顯示完畢才發動。隊友倒下後有三種復活方式：用「治療」類成語原地復活；有人發動「呼叫友軍」時被救回；或等 Boss 被打倒、進入下一關時以半血復活。倒下期間只能使用治療類成語。掉落的是「銀河幣」，結算時依貢獻（承受傷害＞輸出＞蒐集字卡）分配，可在機庫突破戰機的等級上限。`],
             ['PK 對戰：開房間', `<div style="width:100%;max-width:360px">${box(`<div style="display:flex;justify-content:space-between"><span>房間</span><b style="color:var(--neon-gold);letter-spacing:.3em">4827</b></div>
                 <div style="display:flex;justify-content:space-between;margin-top:4px"><span>主控端：小明　星藍號</span><b style="color:#7dffb0">已準備</b></div>
                 <div style="display:flex;justify-content:space-between;margin-top:4px"><span>客戶端：小華　烈焰號</span><b style="color:#7dffb0">已準備</b></div>
@@ -4548,7 +4551,7 @@ const online = window.online = {
                 `雙方面對面互射，沒有 NPC 戰機和 Boss；所有戰機的各項能力一律為同一等級（3～8 級由主控端設定，不使用你的升級），磁吸 ${PK_MAGNET} 級、成語列 ${PK_SLOTS} 格。場中央飄過兩倍數量的字塊：誰打爆，字就飄向誰，集滿成語就能發動。<b>攻擊型招式</b>會直接傷害對手：全螢幕爆破 30、貫穿雷射 35、追蹤導彈 25、穿甲彈 25（並讓對手護盾減半）；無敵、護盾、治療等只強化自己，對手無敵中會免疫攻擊。限時 180 秒，血量先歸零者落敗；時間到則比剩餘血量，相同就是平手。吸血在 PK 中有效：每次發動最多回復自身最大血量的 30%，回滿就提前結束吸血。<br><b>成就徽章在 PK 不套用</b>；對戰要滿 60 秒才計入勝敗場數（立刻自爆或退出不算）。`],
             ['離線遊玩（免登入）', `<div style="width:100%;display:flex;flex-direction:column;align-items:center;gap:8px"><span class="btn" style="display:inline-block;padding:6px 20px;border-color:var(--neon-gold);color:var(--neon-gold)">離線遊玩（免登入）</span><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">${chip('全戰機開放', '#7dffb0')}${chip('裝備固定 3 級', '#9ff')}${chip('不累積貨幣', '#ffb347')}</div></div>`,
                 `在登入畫面按「離線遊玩（免登入）」，不用帳號也能玩單人闖關：所有戰機開放、裝備固定 3 級，但不累積任何貨幣，也沒有排行榜、好友、聊天、PK 與多人闖關。離開時會把進入前的本機存檔原樣還回去，不會影響你原本的進度。`],
-            ['離線資料包與斷網續玩', `<div style="width:100%;display:flex;flex-direction:column;align-items:center;gap:8px">${box(`⚙ 設定 <kbd>O</kbd> ➜ <b>離線資料包</b><br><span class="muted" style="font-size:.8rem">下載後可完全離線遊玩（約 51 MB）</span>`, '#4b5b8f')}${chip('續玩離線進度（你的名稱）', '#7dffb0')}</div>`,
+            ['離線資料包與斷網續玩', `<div style="width:100%;display:flex;flex-direction:column;align-items:center;gap:8px">${box(`⚙ 設定 <kbd>O</kbd> ➜ <b>離線資料包</b><br><span class="muted" style="font-size:.8rem">下載後可完全離線遊玩（約 140 MB，建議使用 Wi-Fi）</span>`, '#4b5b8f')}${chip('續玩離線進度（你的名稱）', '#7dffb0')}</div>`,
                 `大廳「設定」裡的<b>離線資料包</b>會把網頁、圖片與音樂存到這台裝置（需要 https 網址，且瀏覽器支援 Service Worker），下載完成後沒有網路也能開啟遊戲；有新版本時，要連網更新完才能進遊戲。登入過的帳號在斷網時，登入畫面會出現「續玩離線進度」，進度先存在裝置，連網重新登入後自動同步。排行榜、好友、聊天、PK 與多人闖關仍然需要網路。`],
             ['線上功能', `<div style="line-height:1.8;text-align:left">排行榜：成就榜（暗物質・銀河幣・雙星幣的累積與花費、PK 勝場）、破關榜（分數、破關時間、各關卡）<br>好友與聊天（右下角對話框）：可建立多個群組，一鍵切換<br>PK：主控端建房，給 4 位數密碼</div>`, '全部關卡破關時間越短排名越高；時間相同則先達成的排前面。聊天室上方是群組標籤，點一下切換，「全部群組」可一覽並進入管理。點玩家名字可看對方戰績與裝載的徽章。PK 時成語演示雙方畫面都會凍結演示。']
         ];
@@ -4912,7 +4915,7 @@ const COOP_FIELDS = ['aidBuff', 'aidE', 'hp', 'maxHp', 'shield', 'st', 'skin', '
 // ===== 多人闖關專屬：Boss 詞綴（單機關卡沒有；同機多人與連線闖關都適用）=====
 // combo 連擊護盾：Boss 帶一面計數護盾，護盾在時對 Boss 傷害 0；COMBO_WIN 秒內全隊累計命中（同一人同一輪齊射算 1 次）達標才破盾，破盾後 COMBO_CD 秒重生 → 連射號
 // wide  巨艦：船體寬度等於螢幕寬、不能移動、彈幕極密；每擊中我方一次回復 WIDE_HEAL 最大血量 → 疾風號靠閃躲
-// heavy 重擊護甲：單發傷害低於門檻（顯示值＝門檻×100）一律 0 → 狙擊號、烈焰號、穿甲號
+// heavy 重擊護甲：單發傷害低於門檻（顯示值＝門檻×100）一律 0 → 暗殺號、烈焰號、穿甲號
 // aegis 破甲彈：Boss 子彈對非堡壘號傷害 ×AEGIS_MUL；堡壘號一律只受 1 點 → 隊友躲在堡壘號後面輸出
 // quad  四機同體：Boss 分成上下左右四台，共用同一條血條 → 環陣號全向火網
 const COOP_AFFIX = { 1: 'combo', 2: 'heavy', 3: 'quad', 4: 'aegis', 5: 'heavy', 6: 'combo', 7: 'aegis', 8: 'wide', 9: 'final' };   // 想換關卡就改這張表（final＝終焉：輪流切換各種詞綴的閹割版）
@@ -4953,11 +4956,12 @@ const coop = {
         const st = G.badgeSt(G.statsOf(sid)), S = G.ship(sid);
         return { sid, len: st.len || 0, dmg: st.dmg, iv: st.iv, pen: st.pen, crit: st.crit, hp: st.hp, spd: st.spd, cov: G.lvOf(sid, 'cov'), wl: G.lvOf(sid, 'dmg'), r: S.r, bd: G.badgeBd(), mg: G.magnetLvl, sl: G.maxSlots, al: this.allyPacks(G.fleet, sid) };
     },
-    allyPacks(fleet, sid) {   // 「呼叫友軍」派出的 2 名友軍：取這位玩家已擁有（不含出戰中）的前 2 艘戰艦，數值＝該戰艦在他機庫的實際數值；不足 2 艘就用各項能力 1 級的星藍號補滿
+    allyPacks(fleet, sid) {   // 「呼叫友軍」派出的 2 名友軍：從這位玩家已擁有（不含出戰中）的戰艦中隨機取 2 艘，數值＝該戰艦在他機庫的實際數值；不足 2 艘就用各項能力 1 級的星藍號補滿
         const keep = G.fleet; G.fleet = fleet;
         try {
             const mk = S => { const st = G.statsOf(S.id); return { sid: S.id, len: st.len || 0, dmg: st.dmg, iv: st.iv, pen: st.pen, crit: st.crit, hp: st.hp, spd: st.spd, cov: G.lvOf(S.id, 'cov'), wl: G.lvOf(S.id, 'dmg'), r: S.r }; };
-            const list = SHIPS.filter(S => fleet[S.id] && fleet[S.id].own && S.id !== sid).slice(0, 2).map(mk);
+            const shuf = arr => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };   // 隨機洗牌
+            const list = shuf(SHIPS.filter(S => fleet[S.id] && fleet[S.id].own && S.id !== sid)).slice(0, 2).map(mk);
             if (list.length < 2) { const star = G.ship('star'), f1 = { star: { own: true } }; STAT_KEYS.forEach(([k]) => { f1.star[k] = Math.min(1, star.cap[k]); }); G.fleet = f1; while (list.length < 2) list.push(mk(star)); }
             return list;
         } finally { G.fleet = keep; }
@@ -5081,7 +5085,7 @@ const coop = {
     },
     renderRoom() {
         const r = this.room;
-        if (!r) { ui(`<div class="menu-overlay" style="width:min(92vw,440px)"><h2 class="shop-title">多人闖關</h2><p class="muted" style="line-height:1.6;text-align:left">2～3 人協力（禁止單人）。房主建立房間後，可以直接從房間下方的<b>好友列表</b>邀請好友（對方會收到通知，按「加入」即可），或把 4 位數房間密碼告訴隊友輸入加入。<br>・難度比一般第 9 關更難（第 10～18 關），小怪與 Boss 血量、攻擊都是 5 倍<br>・成語列全隊共用，誰發動，效果就落在誰身上<br>・發動方式與單人模式相同：成語集滿後直接按快捷數字鍵 1、2、3…（或點成語列）即可發動；任何人發動時，<b>所有玩家暫停 5 秒</b>，等成語顯示完畢才發動<br>・倒下的隊友要等 Boss 被打倒、進入下一關才會以半血復活<br>・隊員之間以 web 直連（WebRTC P2P）傳送畫面與操作，連不上時自動改走雲端備援<br>・每隻 Boss 另有專屬能力（連擊護盾／重擊護甲／破甲彈／四機同體／巨艦；終焉會輪流切換各種形態的簡化版），要靠隊友分工：連射號、狙擊號與烈焰號、堡壘號、環陣號、疾風號各有用武之地<br>・好友之間羈絆值滿 100 可開啟<b>雙星關卡</b>（9 關・限 2 人）：在房間內切換即可，掉落的是「雙星幣」<br>・掉落的是「銀河幣」，結算時依貢獻比（承受傷害 &gt; 輸出 &gt; 蒐集字卡）分配，可在機庫突破戰機的等級上限</p>
+        if (!r) { ui(`<div class="menu-overlay" style="width:min(92vw,440px)"><h2 class="shop-title">多人闖關</h2><p class="muted" style="line-height:1.6;text-align:left">2～3 人協力（禁止單人）。房主建立房間後，可以直接從房間下方的<b>好友列表</b>邀請好友（對方會收到通知，按「加入」即可），或把 4 位數房間密碼告訴隊友輸入加入。<br>・難度比一般第 9 關更難（第 10～18 關），小怪與 Boss 血量、攻擊都是 5 倍<br>・成語列全隊共用，誰發動，效果就落在誰身上<br>・發動方式與單人模式相同：成語集滿後直接按快捷數字鍵 1、2、3…（或點成語列）即可發動；任何人發動時，<b>所有玩家暫停 5 秒</b>，等成語顯示完畢才發動<br>・隊友倒下後，可用「治療」類成語原地復活、被「呼叫友軍」救回，或等 Boss 被打倒、進入下一關時以半血復活（倒下期間只能使用治療類成語）<br>・隊員之間以 web 直連（WebRTC P2P）傳送畫面與操作，連不上時自動改走雲端備援<br>・每隻 Boss 另有專屬能力（連擊護盾／重擊護甲／破甲彈／四機同體／巨艦；終焉會輪流切換各種形態的簡化版），要靠隊友分工：連射號、暗殺號與烈焰號、堡壘號、環陣號、疾風號各有用武之地<br>・好友之間羈絆值滿 ${TWIN_BOND} 可開啟<b>雙星關卡</b>（9 關・限 2 人）：在房間內切換即可，掉落的是「雙星幣」<br>・掉落的是「銀河幣」，結算時依貢獻比（承受傷害 &gt; 輸出 &gt; 蒐集字卡）分配，可在機庫突破戰機的等級上限</p>
             <button class="btn btn-start" onclick="coop.create()">建立房間聯機（房主・web 直連）</button>
             <div style="margin:12px 0">輸入房間密碼加入<input class="inp" id="cp-code" maxlength="4" inputmode="numeric" placeholder="4 位數房間密碼"><button class="btn" onclick="coop.join(document.getElementById('cp-code').value)">加入房間</button></div>${BACK}</div>`); return; }
         const d = r.data || {}, host = r.role === 'host', me = this.me(), M = this.members(), mine = (d.members || {})[me] || {};
@@ -5492,11 +5496,11 @@ const coop = {
             if (!hit || !src) return n; const R0 = Math.min(...BULLET_SIZES), R1 = Math.max(...BULLET_SIZES) * (typeof BLAZE_SCALE === 'number' ? BLAZE_SCALE : 1) * 1.2, t = Math.max(0, Math.min(1, ((src.radius || R0) - R0) / Math.max(1, R1 - R0)));
             let v = 0.2 + 199.8 * t, c = 0; if (Math.random() < t) { c = rnd(1.5, 3); v *= c; } return { n: v, crit: c };
         }
-        if (st === 7) {   // G：單發傷害高於 3000（顯示值），而且該射手的連擊（最近 1 秒命中 Boss 的次數）要有 20 次以上，兩個條件同時成立才有傷害
+        if (st === 7) {   // G：傷害不限；只要該射手的連擊（最近 1 秒命中 Boss 的次數）達 18 次以上就有傷害
             if (!hit || !S0) return n;
             const now = G.runClock || 0, cb = (b.cmb = b.cmb || {}), a = (cb[owner] = cb[owner] || []);
             a.push(now); while (a.length && now - a[0] > 1) a.shift();   // 每一發命中都算連擊（不論傷害夠不夠），只保留最近 1 秒
-            return (n * SHOW > 3000 && a.length >= 20) ? n : false;
+            return a.length >= 18 ? n : false;
         }
         if (st === 8) {   // H：反彈裝甲（穿甲彈、穿甲成語不會觸發）
             if (hit && !isPierce() && Math.random() < 0.03) { this.ctx(owner, () => { if (G.invincibleTimer <= 0 && G.hp > 0) { this.dmgP(owner, G.maxHp * 0.2); G.invincibleTimer = 0.5; G.showFloatText('反彈！-20%', this.posOf(owner).x, this.posOf(owner).y - 40, '#ff4d6d'); } }); }
