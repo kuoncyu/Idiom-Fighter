@@ -1,6 +1,6 @@
 {
- "version": "20261217d",
- "built": "2026-12-17T01:57:05.630Z",
+ "version": "20261218a",
+ "built": "2026-12-18T03:49:08.000Z",
  "files": {
   "assets/badge/boss.png": [
    "7731da98d144f620",
@@ -515,8 +515,8 @@
    95281
   ],
   "index.html": [
-   "579a04b7231a5ba1",
-   701052
+   "0a630d3e923f1b07",
+   702771
   ],
   "manifest.webmanifest": [
    "9b157f48a270380d",
