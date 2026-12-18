@@ -443,12 +443,12 @@ document.addEventListener('keydown', e => { const t = e.target; if (t && (t.tagN
 // ===== 等比例縮放：遊戲以「虛擬世界」(寬 ≥ 540、高 900 為基準) 運作，畫布再等比例放大到實際螢幕 =====
 // ★ 版本號格式：日期＋英文字母，如 20261116a 是當天第一版、20261116b 是第二版（較新）。
 // ★ 不要手動修改！請在專案資料夾執行  node release.js  ，它會自動產生新版本號、同步 sw.js、並更新 version.json（檔案清單與雜湊值）。
-const APP_VERSION = '20261218g', APP_AUTHOR = '郭柏宏';
+const APP_VERSION = '20261218h', APP_AUTHOR = '郭柏宏';
 // 版本更新紀錄（大廳「版本更新紀錄」磚會顯示）。★每次發佈新版本：在最上面加一筆 { v: '版本號', items: [重點條列] }；只顯示最近 5 筆，更舊的會自動被擠掉（CHANGE_KEEP）
 const CHANGE_KEEP = 5;
 const CHANGELOG = [
-    { v: '20261218g', items: [
-        '新增戰機「極光號」（雙星幣商店 15000 雙星幣）：彈道與穿甲號相同、單發傷害略高；每 10 秒自動發射一次貫穿雷射（同成語招式，持續 3 秒），雷射光束範圍內的敵方子彈會被消除，PK 對戰不會自動發射。',
+    { v: '20261218h', items: [
+        '新增戰機「極光號」（雙星幣商店 15000 雙星幣）：彈道與穿甲號相同、單發傷害略高；每 10 秒自動發射一次貫穿雷射（同成語招式，持續 3 秒）：機身周圍改為光圈由暗漸亮，亮到與雷射同色時發射，不再顯示在左上角倒數；光束依火力分五階段變色（黃→綠→青→藍→紫），威力隨火力升高，火力突破滿 3 階為最高傷害（紫色）；光束範圍內的敵方子彈會被消除，PK 對戰不會自動發射。',
     ] },
     { v: '20261218e', items: [
         '雙星挑戰第 25 關（白鯨）護盾加強：每 5 秒補滿的護盾改為可擋 100 發子彈（原本 80 發）。',
@@ -637,6 +637,19 @@ const SHIPS = [
     { id:'aurora', pat:'lane', name:'極光號', role:'穿甲雷射', c:'#5cffe1', h:150, s:1.05, r:15, price:15000, tc:true, hp:95, spd:230, dmg:1.8, int:340, pierce:true, autoLaser:10,   // 雙星幣商店；彈道與穿甲號相同、傷害略高；每 10 秒自動發射一次貫穿雷射（3 秒），光束範圍內的敵彈會被消除
       base:{ dmg:2, rate:0, hp:0, spd:0, pen:3, crit:0, cov:0 }, cap:{ dmg:12, rate:6, hp:6, spd:6, pen:16, crit:8, cov:6 } }
 ];
+// ===== 極光號：雷射光圈／五階段光束顏色／威力（依火力等級，含銀河幣突破）=====
+const AUR_COL = ['#ffea00', '#7dff3a', '#27e0d0', '#3d7bff', '#b44cff'];   // 五階段：黃 > 綠 > 青 > 藍 > 紫
+function auT(w) { const S = SHIPS.find(x => x.id === 'aurora'), lo = S.base.dmg, hi = S.cap.dmg + XMAX; return Math.max(0, Math.min(1, ((+w || 0) - lo) / (hi - lo))); }   // 火力等級 0～1（突破 3 階＝滿）
+function auTier(w) { const t = auT(w); return t >= 1 ? 4 : Math.min(3, Math.floor(t * 4)); }   // 突破滿 3 階才到第 5 階（紫色，最高傷害）
+function auMul(w) { return 1 + 4 * auT(w); }   // 雷射傷害倍率：1 ～ 5 倍
+function auCalc(sid, w, aurT, laserT) { if (sid !== 'aurora') return 0; const c = laserT > 0 ? 1 : Math.max(0, Math.min(1, (7 - (aurT === undefined || aurT === null ? 10 : aurT)) / 7)); return [auTier(w), Math.round(c * 100) / 100]; }   // [階段, 充能 0～1]
+function hexA(h, a) { return `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},${a})`; }
+function drawAuRing(ctx, x, y, r, au, t) {   // 極光號光圈：由暗淡漸亮，充滿（與雷射同色）時發射光束
+    const c = au[1], col = AUR_COL[au[0]] || AUR_COL[0], pulse = c >= 0.99 ? 0.12 * Math.sin(t * 30) : 0;
+    ctx.save(); ctx.globalAlpha = 1; ctx.lineWidth = 2 + 4 * c; ctx.strokeStyle = hexA(col, Math.max(0.08, 0.12 + 0.88 * c + pulse)); ctx.shadowColor = col; ctx.shadowBlur = 4 + 24 * c;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.shadowBlur = 0; ctx.fillStyle = hexA(col, 0.05 + 0.13 * c); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+}
 // ================= 成就徽章 =================
 // 13 枚徽章，各有一種獨一無二的能力；達到累計門檻即解鎖該階。圖放 assets/badge/<id>.png（缺圖時顯示表情符號）。
 // tiers：[門檻, 效果值]（比例用小數；折扣＝減少的比例；羈絆上限、子彈數為整數）。PK 對戰一律不套用。
@@ -1885,7 +1898,7 @@ class Game {
     afterBoot() { this.tryFullscreen(); if (window.online) window.online.afterBoot(); else this.setState('LOBBY'); }
     updateBuffs() {
         if (this.coopMode && window.coop && coop.order && coop.order.length) return coop.paintBuffs();   // 多人闖關：左上角列出全隊的成語效果，並註明是誰發動的
-        const L = [['穿甲彈', this.pierceTimer, 30, '#ffb347'], ['追蹤導彈', this.missileTimer, 10, '#ff6b6b'], ['雷射貫穿', this.laserTimer, 3, '#ffea00'], ['極光雷射 充能', this.shipId === 'aurora' && !this.pkMode && !(this.laserTimer > 0) ? Math.max(0, this.aurT === undefined ? 10 : this.aurT) : 0, 10, '#5cffe1'],
+        const L = [['穿甲彈', this.pierceTimer, 30, '#ffb347'], ['追蹤導彈', this.missileTimer, 10, '#ff6b6b'], ['雷射貫穿', this.shipId === 'aurora' ? 0 : this.laserTimer, 3, '#ffea00'],
                    ['無敵', this.invincibleTimer > 1.05 ? this.invincibleTimer : 0, 10, '#7dffb0'], ['敵彈減速', this.slowTimer, 6, '#9aa8ff'], ['吸血', this.lifestealTimer, LIFESTEAL_T, '#ff5c8a'], ['呼叫友軍', this.allyTimer, 15, '#7ad7ff'], ['助力增益：攻擊×2・爆擊+10%・血量上限+10%', this.aidBuff && this.aidBuff.t > 0 ? this.aidBuff.t : 0, AID_TIME, '#7dffb0']];
         const html = L.filter(x => x[1] > 0).map(([n, t, m, c]) => `<div class="buff" style="--c:${c}">${n} ${Math.ceil(t)}s<i style="width:${Math.min(100, t / m * 100)}%"></i></div>`).join('');
         if (html !== this._buffHtml) { this._buffHtml = html; document.getElementById('buff-bar').innerHTML = html; }
@@ -2450,6 +2463,12 @@ class Game {
         this.enemies = []; this.showFloatText("全螢幕爆破!", WORLD.w/2, WORLD.h/2, "#ff00ff");
     }
     triggerLaser() { this.laserTimer = 3.0; }
+    laserMul() { return this.shipId === 'aurora' ? auMul(this.weaponLvl) : 1; }   // 極光號的雷射威力隨火力提升
+    auInfo() {   // 極光號目前的光圈／光束狀態（非極光號回傳 null）；多人連線的隊員端由主控端傳來
+        if (this.shipId !== 'aurora' || this.pkMode) return null;
+        if (this.coopMode && !this.coopHost && this._auV) return this._auV;
+        return auCalc('aurora', this.weaponLvl, this.aurT, this.laserTimer);
+    }
     auroraTick(dt) {   // 極光號：每 10 秒自動發射一次貫穿雷射（PK 不啟用）
         if (this.shipId !== 'aurora' || this.pkMode || !(this.hp > 0)) return;
         if (this.laserTimer > 0) { const px = this.player.pos.x, py = this.player.pos.y; this.bullets.pool.forEach(b => { if (b.active && !b.isPlayer && Math.abs(b.pos.x - px) < 25 + b.radius && b.pos.y < py) b.active = false; }); }   // 極光雷射：只消除光束（直線範圍）內的敵方子彈
@@ -2839,15 +2858,15 @@ class Game {
         });
 
         if (this.laserTimer > 0) {
-            if (this.boss && Math.abs(this.boss.pos.x - this.player.pos.x) < this.boss.radius + 25) this.dmgEnt(this.boss, 70 * dt);
+            if (this.boss && Math.abs(this.boss.pos.x - this.player.pos.x) < this.boss.radius + 25) this.dmgEnt(this.boss, 70 * this.laserMul() * dt);
             this.enemies.forEach((e, i) => {
                 if (Math.abs(e.pos.x - this.player.pos.x) < 25 && e.pos.y < this.player.pos.y) {
-                    this.dmgEnt(e, 50 * dt); if(e.hp<=0) { this.dropDarkMatter(e.pos.x, e.pos.y, e.maxHp*1.5); this.runKills = (this.runKills || 0) + 1; this.enemyDrop(e); sfx.playExplosion(); this.enemies.splice(i, 1); }
+                    this.dmgEnt(e, 50 * this.laserMul() * dt); if(e.hp<=0) { this.dropDarkMatter(e.pos.x, e.pos.y, e.maxHp*1.5); this.runKills = (this.runKills || 0) + 1; this.enemyDrop(e); sfx.playExplosion(); this.enemies.splice(i, 1); }
                 }
             });
             this.idiomBlocks.forEach((m, i) => {
                 if (Math.abs(m.pos.x - this.player.pos.x) < 25 && m.pos.y < this.player.pos.y) {
-                    m.hp -= 100 * dt; 
+                    m.hp -= 100 * this.laserMul() * dt; 
                     if(m.hp<=0) { this.blockBreak(m); sfx.playExplosion(); this.idiomBlocks.splice(i, 1); }
                 }
             });
@@ -3024,9 +3043,11 @@ class Game {
         }
 
         if (this.gameState === 'PLAYING' || this.gameState === 'TRANSITION') {
+            const AU = this.auInfo();
+            if (AU) drawAuRing(ctx, this.player.pos.x, this.player.pos.y, 44 * SKINS[this.skin].s, AU, this.bgClock);
             if (this.laserTimer > 0) {
-                const laserWidth = 40 + Math.random() * 10;
-                ctx.fillStyle = "rgba(255, 234, 0, 0.8)"; ctx.shadowBlur = 25; ctx.shadowColor = "#ffea00";
+                const laserWidth = 40 + Math.random() * 10, LC = AU ? AUR_COL[AU[0]] : '#ffea00';
+                ctx.fillStyle = hexA(LC, 0.8); ctx.shadowBlur = 25; ctx.shadowColor = LC;
                 ctx.fillRect(this.player.pos.x - laserWidth/2, 0, laserWidth, this.player.pos.y); ctx.shadowBlur = 0;
                 ctx.fillStyle = "#ffffff"; ctx.fillRect(this.player.pos.x - laserWidth/4, 0, laserWidth/2, this.player.pos.y);
             }
@@ -4378,7 +4399,7 @@ const online = window.online = {
     dexShips() {
         const TRAIT = { star: '均衡型：各項能力上限接近，適合新手。', wind: '機動靈巧：體型小、移動速度上限最高，但火力與裝甲上限低。所有子彈自帶追蹤（優先追血量少的敵機／Boss）。適合對付彈幕型 Boss。', bastion: '重裝厚皮：血量與裝甲上限最高，移動較慢。裝甲會直接擋掉低傷害的子彈，被擋下的子彈每顆只造成 1 點傷害；裝甲等級越高，能擋的子彈傷害越高（基礎可擋一般彈與強化彈，升到 5 級可擋重砲彈，約 12 級連狙擊彈也擋得住）。最適合對付彈幕型 Boss。',
             blaze: '高輸出：單發傷害上限最高，但射速較慢。子彈是一般子彈的 2 倍大（面積 4 倍），彈心打中目標正中心傷害最高（×2.0），越往外圈傷害越低（最低 ×0.4）。最適合對付鐵甲型 Boss。子彈命中目標必定爆擊（傷害 1.5～3 倍）。連續擊中時傷害會逐次累乘：第 2 發 ×1.5、第 3 發 ×2.25、第 4 發 ×3.375、第 5 發 ×5.0625，最多累計 5 連擊，之後維持 ×5.0625；兩次命中間隔超過 2 秒就中斷，重新從 ×1 開始計算。命中時還會在命中點引發區域爆炸震波：打得越準（越接近彈心），震波範圍越大（最大約半個畫面寬），震波對大型機種的傷害依爆擊率機率爆擊；範圍內的小型機種（偵察機、俯衝機、蜂群、戰鬥機、狙擊機）會被直接摧毀，轟炸機、護衛機、坦克等大型機種則受到震波傷害；Boss 與字卡不受震波影響，PK 對戰中也不會觸發。', storm: '射速快：射速上限最高，但單發傷害較低。適合追擊玻璃砲型 Boss。', assassin: '狙擊刺客：停留不動讓瞄準星蓄滿（基礎 3 秒，射速升到頂只要 1 秒）即鎖定並發射，造成巨大傷害，爆擊率另有加成；移動會讓蓄力退散。火力覆蓋升到頂可同時鎖定 3 個目標（Boss → 敵機 → 字卡）。機身兩側有低威力附炮往前射擊，足以打掉字卡方塊。PK 對戰中狙擊跟一般關卡一樣蓄滿即瞬間命中（傷害降低，對手看得到預警線）。爆擊率上限高達 85%（需把「爆擊」升到 16 級）。', lance: '穿甲型：一半的子彈會自動追蹤（優先追鐵甲類目標），另一半直線射出，無視敵人的裝甲（防禦視為 0），打到鐵甲類（坦克、護衛機、鐵甲型 Boss）去掉防禦後再造成 2～3 倍傷害，對有護盾的目標同樣是 2～3 倍（不重複疊加）。',
-            aurora: '穿甲雷射：彈道、追蹤與穿甲機制與穿甲號完全相同（一半子彈自動追蹤、無視裝甲、打鐵甲類 2～3 倍），單發傷害略高於穿甲號。另外每 10 秒會自動發射一次「貫穿雷射」（同成語招式，持續 3 秒的直線貫穿傷害），不需要發動成語；雷射光束（直線範圍）碰到的敵方子彈都會被消除。PK 對戰不會自動發射雷射。', aid: '團隊輔助：火力與爆擊較低，裝甲與機動較快，射擊方式類似星藍號（扇形彈）。攻擊敵方會累積能量，能量滿了（300 次命中）獲得 20 秒增益：攻擊力 ×2、爆擊 +10%、血量上限 +10%。連線闖關中，助力號身上有增益時與隊友重疊，可把增益移交給隊友（每個增益只能移交一次）。購買與等級升級都使用雙星幣（+3 突破仍用銀河幣）。', nova: '全向火網：火力覆蓋上限高達 16 級，是覆蓋面積最大的戰機。子彈平均分配在圓周各方向，火力覆蓋等級＝發射方向數（2 級＝前後、4 級＝上下左右……滿級 16 方向），不怕被包夾；子彈碰到敵方子彈時會抵銷：敵彈威力越高需要越多發（一般彈 1 發、強化彈 2 發、重砲彈 3 發、狙擊彈 5 發），能幫自己清出安全空間；代價是單發威力低於其他戰機。對 Boss 沒有相剋（×1.0），靠抵銷敵彈應付彈幕與成群的小怪。' };
+            aurora: '穿甲雷射：彈道、追蹤與穿甲機制與穿甲號完全相同（一半子彈自動追蹤、無視裝甲、打鐵甲類 2～3 倍），單發傷害略高於穿甲號。另外機身周圍有一圈光圈，每 10 秒由暗淡漸漸變亮，亮到與雷射同色時自動發射「貫穿雷射」（持續 3 秒的直線貫穿傷害，不需要發動成語），發射完光圈又回到暗淡；雷射光束（直線範圍）碰到的敵方子彈都會被消除。雷射威力隨火力等級提高（1～5 倍），光束顏色分五階段：黃 → 綠 → 青 → 藍 → 紫；火力突破滿 3 階即達最高傷害（5 倍）並呈現紫色。PK 對戰不會自動發射雷射。', aid: '團隊輔助：火力與爆擊較低，裝甲與機動較快，射擊方式類似星藍號（扇形彈）。攻擊敵方會累積能量，能量滿了（300 次命中）獲得 20 秒增益：攻擊力 ×2、爆擊 +10%、血量上限 +10%。連線闖關中，助力號身上有增益時與隊友重疊，可把增益移交給隊友（每個增益只能移交一次）。購買與等級升級都使用雙星幣（+3 突破仍用銀河幣）。', nova: '全向火網：火力覆蓋上限高達 16 級，是覆蓋面積最大的戰機。子彈平均分配在圓周各方向，火力覆蓋等級＝發射方向數（2 級＝前後、4 級＝上下左右……滿級 16 方向），不怕被包夾；子彈碰到敵方子彈時會抵銷：敵彈威力越高需要越多發（一般彈 1 發、強化彈 2 發、重砲彈 3 發、狙擊彈 5 發），能幫自己清出安全空間；代價是單發威力低於其他戰機。對 Boss 沒有相剋（×1.0），靠抵銷敵彈應付彈幕與成群的小怪。' };
         const STAT = [['火力', 'dmg'], ['射速', 'rate'], ['裝甲', 'hp'], ['機動', 'spd'], ['穿甲', 'pen'], ['爆擊', 'crit'], ['覆蓋', 'cov']];
         return SHIPS.map(S => { const own = G.fleet && G.fleet[S.id] && G.fleet[S.id].own, c = S.cap, parts = TRAIT[S.id].split('。').filter(Boolean), first = parts.shift() + '。', rest = parts.join('。') + (parts.length ? '。' : '');
             return `<div class="cx-card" style="--c:${S.c}"><div class="pic"><img src="${S.id === 'star' ? 'assets/player.png' : 'assets/ship_' + S.id + '.png'}" onerror="this.style.visibility='hidden'"></div>
@@ -5453,9 +5474,9 @@ const coop = {
         // 9) 雷射、計時器、友軍（各隊員各自）
         this.aliveIds().forEach(id => this.ctx(id, () => {
             if (g.laserTimer > 0) {
-                if (g.boss && Math.abs(g.boss.pos.x - g.player.pos.x) < (g.boss.hw || g.boss.radius) + 25) g.dmgEnt(g.boss, 70 * dt);
-                g.enemies.forEach((e, i) => { if (Math.abs(e.pos.x - g.player.pos.x) < 25 && e.pos.y < g.player.pos.y) { g.dmgEnt(e, 50 * dt); if (e.hp <= 0) { g.dropDarkMatter(e.pos.x, e.pos.y, e.maxHp * 1.5); g.runKills = (g.runKills || 0) + 1; g.enemyDrop(e); sfx.playExplosion(); g.enemies.splice(i, 1); } } });
-                g.idiomBlocks.forEach((m, i) => { if (Math.abs(m.pos.x - g.player.pos.x) < 25 && m.pos.y < g.player.pos.y) { m.hp -= 100 * dt; if (m.hp <= 0) { g.blockBreak(m); sfx.playExplosion(); g.idiomBlocks.splice(i, 1); } } });
+                if (g.boss && Math.abs(g.boss.pos.x - g.player.pos.x) < (g.boss.hw || g.boss.radius) + 25) g.dmgEnt(g.boss, 70 * g.laserMul() * dt);
+                g.enemies.forEach((e, i) => { if (Math.abs(e.pos.x - g.player.pos.x) < 25 && e.pos.y < g.player.pos.y) { g.dmgEnt(e, 50 * g.laserMul() * dt); if (e.hp <= 0) { g.dropDarkMatter(e.pos.x, e.pos.y, e.maxHp * 1.5); g.runKills = (g.runKills || 0) + 1; g.enemyDrop(e); sfx.playExplosion(); g.enemies.splice(i, 1); } } });
+                g.idiomBlocks.forEach((m, i) => { if (Math.abs(m.pos.x - g.player.pos.x) < 25 && m.pos.y < g.player.pos.y) { m.hp -= 100 * g.laserMul() * dt; if (m.hp <= 0) { g.blockBreak(m); sfx.playExplosion(); g.idiomBlocks.splice(i, 1); } } });
             }
             if (g.invincibleTimer > 0) g.invincibleTimer -= dt; if (g.player.rapidFire > 0) g.player.rapidFire -= dt; if (g.player.spreadFire > 0) g.player.spreadFire -= dt;
             g.auroraTick(dt); if (g.laserTimer > 0) g.laserTimer -= dt; if (g.pierceTimer > 0) g.pierceTimer -= dt; if (g.lifestealTimer > 0) g.lifestealTimer -= dt; if (g.missileTimer > 0) g.missileTimer -= dt;
@@ -5651,7 +5672,7 @@ const coop = {
         const src = id => this.P[id].host ? g : this.P[id].s;
         const S = { q: ++this.seq, mid: this.mid, W: ri(WORLD.w), H: ri(WORLD.h), gs: g.gameState, st: g.currentStage, sb: g.currentSub, ct: r1(g.clearT || 0), cn: g.clearNext ? 1 : 0, nx: g.isNextStage ? 1 : 0, rs: this.resetSeq, pool: ri(this.pool), ms: g.maxSlots, sw: g.slowTimer > 0 ? Math.max(0.1, r1(g.slowTimer)) : 0, sn: g.slowTimer > 0 ? (this.slowBy || '') : '' };
         S.sl = g.slots.map(s => [s.type === 'READY' ? 1 : 0, s.word, s.chars.join(''), s.effect, s.effectDesc]);
-        S.P = ids.map(id => { const P = this.P[id], s = src(id), pos = P.host ? g.player.pos : s.player.pos; return [id, ri(pos.x), ri(pos.y), r1(s.hp), ri(s.maxHp), r1(s.shield), r1(Math.max(0, s.invincibleTimer)), s.laserTimer > 0 ? Math.max(0.1, r1(s.laserTimer)) : 0, s.skin, P.alive ? 1 : 0, r1(Math.max(0, s.pierceTimer)), r1(Math.max(0, s.missileTimer)), r1(Math.max(0, s.allyTimer || 0)), r1(Math.max(0, s.lifestealTimer || 0)), (P.alive && s.snipe && SKINS[s.skin] && SKINS[s.skin].pat === 'snipe') ? [Math.round(s.snipe.c * 100) / 100, (s.snipe.t || []).map(t => [ri(t.o.pos.x), ri(t.o.pos.y), ri(t.o.radius || 30)]), (s.snipe.fx || []).map(f => [ri(f.x1), ri(f.y1), ri(f.x2), ri(f.y2), Math.round(f.t * 100) / 100])] : 0, [s.aidE | 0, s.aidBuff ? r1(s.aidBuff.t) : 0]]; });
+        S.P = ids.map(id => { const P = this.P[id], s = src(id), pos = P.host ? g.player.pos : s.player.pos; return [id, ri(pos.x), ri(pos.y), r1(s.hp), ri(s.maxHp), r1(s.shield), r1(Math.max(0, s.invincibleTimer)), s.laserTimer > 0 ? Math.max(0.1, r1(s.laserTimer)) : 0, s.skin, P.alive ? 1 : 0, r1(Math.max(0, s.pierceTimer)), r1(Math.max(0, s.missileTimer)), r1(Math.max(0, s.allyTimer || 0)), r1(Math.max(0, s.lifestealTimer || 0)), (P.alive && s.snipe && SKINS[s.skin] && SKINS[s.skin].pat === 'snipe') ? [Math.round(s.snipe.c * 100) / 100, (s.snipe.t || []).map(t => [ri(t.o.pos.x), ri(t.o.pos.y), ri(t.o.radius || 30)]), (s.snipe.fx || []).map(f => [ri(f.x1), ri(f.y1), ri(f.x2), ri(f.y2), Math.round(f.t * 100) / 100])] : 0, [s.aidE | 0, s.aidBuff ? r1(s.aidBuff.t) : 0], auCalc(s.shipId, s.weaponLvl, s.aurT, s.laserTimer)]; });
         S.E = g.enemies.map(e => { if (!e._id) e._id = ++this.nid; return [e._id, COOP_TYPES.indexOf(e.type), ri(e.pos.x), ri(e.pos.y), r1(e.hp), r1(e.maxHp), ri(e.radius), ri(g.shieldOf(e)), ri(e.maxShield || 0), e.charge > 0 ? r1(e.charge) : 0, r1(e.lockA || 0), r1(e.snipeP || 0)]; });
         const b = g.boss; S.B = b ? [ri(b.pos.x), ri(b.pos.y), r1(b.hp), r1(b.maxHp), ri(g.shieldOf(b)), ri(b.maxShield || 0), b.stage, b.cmb || 0, b.csUp === false ? 0 : 1, r1(b.csT || 0), b.fm | 0, r1(b.formT || 0)] : 0; S.BC = (g.bossClones || []).map(c => [ri(c.pos.x), ri(c.pos.y), c.side]);
         S.U = []; const sl = g.slowTimer > 0, MAXB = 300, BP = g.bullets.pool;   // 子彈過多時：敵彈（會傷人）全送，我方子彈只送一半（依編號奇偶固定挑選，畫面不閃爍），總數上限 300，大幅縮小封包
@@ -5723,13 +5744,13 @@ const coop = {
             const id = a[0];
             if (id === me) {
                 const wasDead = this.view[me] && this.view[me].alive === 0;   // 倒下→復活：把自己的戰機對齊主控端算好的復活位置
-                g.hp = a[3]; g.maxHp = a[4]; g.shield = a[5]; g.invincibleTimer = a[6]; g.laserTimer = a[7] ? 1 : 0; g.pierceTimer = a[10]; g.missileTimer = a[11]; g.lifestealTimer = a[13] || 0; g.snipe = a[14] && a[9] ? this.decSn(a[14]) : { c: 0, t: [], fx: [] }; g.aidE = a[15] ? a[15][0] : 0; g.aidBuff = a[15] && a[15][1] > 0 ? { t: a[15][1], bonus: 0 } : null;
+                g.hp = a[3]; g.maxHp = a[4]; g.shield = a[5]; g.invincibleTimer = a[6]; g.laserTimer = a[7] ? 1 : 0; g.pierceTimer = a[10]; g.missileTimer = a[11]; g.lifestealTimer = a[13] || 0; g.snipe = a[14] && a[9] ? this.decSn(a[14]) : { c: 0, t: [], fx: [] }; g.aidE = a[15] ? a[15][0] : 0; g.aidBuff = a[15] && a[15][1] > 0 ? { t: a[15][1], bonus: 0 } : null; g._auV = a[16] || null;
                 if (wasDead && a[9]) g.player.pos = new Vec2(a[1], a[2]);
-                this.view[me] = { alive: a[9], hp: a[3], maxHp: a[4], shield: a[5], inv: a[6], laser: a[7], pierce: a[10], missile: a[11], ally: a[12] || 0, lifesteal: a[13] || 0, ab: a[15] ? a[15][1] : 0 };
+                this.view[me] = { alive: a[9], hp: a[3], maxHp: a[4], shield: a[5], inv: a[6], laser: a[7], pierce: a[10], missile: a[11], ally: a[12] || 0, lifesteal: a[13] || 0, ab: a[15] ? a[15][1] : 0, au: a[16] || 0 };
                 if (S.rs !== this.rsSeen) { this.rsSeen = S.rs; if (a[9]) g.player.pos = new Vec2(a[1], a[2]); this.inX = -1; this.inSent = 0; }   // 新關卡：站到房主排好的起點（畫面最下方），並立刻回報新位置
             } else {
                 let o = this.view[id]; if (!o) o = this.view[id] = { x: a[1], y: a[2] };
-                o.tx = a[1]; o.ty = a[2]; o.hp = a[3]; o.maxHp = a[4]; o.shield = a[5]; o.inv = a[6]; o.laser = a[7]; o.skin = a[8]; o.alive = a[9]; o.pierce = a[10]; o.missile = a[11]; o.ally = a[12] || 0; o.lifesteal = a[13] || 0; o.sn = a[14] ? this.decSn(a[14]) : null; o.ab = a[15] ? a[15][1] : 0;
+                o.tx = a[1]; o.ty = a[2]; o.hp = a[3]; o.maxHp = a[4]; o.shield = a[5]; o.inv = a[6]; o.laser = a[7]; o.skin = a[8]; o.alive = a[9]; o.pierce = a[10]; o.missile = a[11]; o.ally = a[12] || 0; o.lifesteal = a[13] || 0; o.sn = a[14] ? this.decSn(a[14]) : null; o.ab = a[15] ? a[15][1] : 0; o.au = a[16] || 0;
             }
         });
         // 敵機
@@ -5788,7 +5809,7 @@ const coop = {
 
     // ================= 畫面：隊友機體、HUD =================
     vw(id) {
-        if (G.coopHost) { const P = this.P[id]; if (!P) return null; const s = P.host ? G : P.s, pos = P.host ? G.player.pos : s.player.pos; return { x: pos.x, y: pos.y, hp: s.hp, maxHp: s.maxHp, shield: s.shield, inv: s.invincibleTimer, laser: s.laserTimer > 0, skin: s.skin, alive: P.alive ? 1 : 0 }; }
+        if (G.coopHost) { const P = this.P[id]; if (!P) return null; const s = P.host ? G : P.s, pos = P.host ? G.player.pos : s.player.pos; return { x: pos.x, y: pos.y, hp: s.hp, maxHp: s.maxHp, shield: s.shield, inv: s.invincibleTimer, laser: s.laserTimer > 0, skin: s.skin, alive: P.alive ? 1 : 0, au: auCalc(s.shipId, s.weaponLvl, s.aurT, s.laserTimer) }; }
         return this.view[id] || null;
     },
     decSn(a) { return { c: a[0] || 0, t: (a[1] || []).map(q => ({ o: { pos: { x: q[0], y: q[1] }, radius: q[2] } })), fx: (a[2] || []).map(q => ({ x1: q[0], y1: q[1], x2: q[2], y2: q[3], t: q[4] || 0 })) }; },   // 解開房主傳來的狙擊狀態（蓄力、鎖定目標、命中光束）
@@ -5798,7 +5819,8 @@ const coop = {
         this.order.forEach(id => {
             if (id === me) return; const v = this.vw(id); if (!v || !v.alive || v.x === undefined) return;
             const S = SKINS[v.skin] || SKINS[0], img = IMG['ship_' + S.id] || IMG.player, x = v.x, y = v.y - tr;
-            if (v.laser) { ctx.save(); ctx.fillStyle = 'rgba(255,234,0,0.7)'; ctx.fillRect(x - 18, 0, 36, Math.max(0, y)); ctx.fillStyle = '#fff'; ctx.fillRect(x - 8, 0, 16, Math.max(0, y)); ctx.restore(); }
+            if (v.au) drawAuRing(ctx, x, y, 44 * S.s, v.au, g.bgClock);
+            if (v.laser) { const LC = v.au ? AUR_COL[v.au[0]] : '#ffea00'; ctx.save(); ctx.fillStyle = hexA(LC, 0.7); ctx.fillRect(x - 18, 0, 36, Math.max(0, y)); ctx.fillStyle = '#fff'; ctx.fillRect(x - 8, 0, 16, Math.max(0, y)); ctx.restore(); }
             ctx.save(); ctx.translate(x, y); ctx.scale(S.s, S.s); ctx.globalAlpha = v.inv > 0 ? 0.45 + 0.3 * Math.sin(g.bgClock * 25) : 0.9;
             if (img) { ctx.shadowColor = S.c; ctx.shadowBlur = 14; if (!IMG['ship_' + S.id]) ctx.filter = `hue-rotate(${S.h}deg)`; fitDraw(ctx, img, img.width / img.height > 1.3 ? 118 : 96); }
             else { ctx.fillStyle = S.c; ctx.beginPath(); ctx.moveTo(0, -30); ctx.lineTo(24, 24); ctx.lineTo(-24, 24); ctx.closePath(); ctx.fill(); }
@@ -5826,10 +5848,10 @@ const coop = {
         const T = [['穿甲彈', 'pierce', 30, '#ffb347'], ['追蹤導彈', 'missile', 10, '#ff6b6b'], ['雷射貫穿', 'laser', 3, '#ffea00'], ['無敵', 'inv', 10, '#7dffb0'], ['吸血', 'lifesteal', LIFESTEAL_T, '#ff5c8a'], ['呼叫友軍', 'ally', 15, '#7ad7ff'], ['助力增益：攻擊×2・爆擊+10%・血量上限+10%', 'ab', AID_TIME, '#7dffb0']];
         this.order.forEach((id, idx) => {
             let v;
-            if (host) { const P = this.P[id]; if (!P || P.left || !P.alive) return; const s = P.host ? g : P.s; v = { pierce: s.pierceTimer, missile: s.missileTimer, laser: s.laserTimer, inv: s.invincibleTimer, ally: s.allyTimer, lifesteal: s.lifestealTimer, ab: s.aidBuff && s.aidBuff.t > 0 ? s.aidBuff.t : 0 }; }
+            if (host) { const P = this.P[id]; if (!P || P.left || !P.alive) return; const s = P.host ? g : P.s; v = { pierce: s.pierceTimer, missile: s.missileTimer, laser: s.shipId === 'aurora' ? 0 : s.laserTimer, inv: s.invincibleTimer, ally: s.allyTimer, lifesteal: s.lifestealTimer, ab: s.aidBuff && s.aidBuff.t > 0 ? s.aidBuff.t : 0 }; }
             else { v = this.view[id]; if (!v || v.alive === 0) return; }
             const pc = this.local ? (LC_COL[idx] || '#9ff') : (id === me ? '#ffea00' : '#9ff');
-            T.forEach(([n, k, m, c]) => { let t = +v[k] || 0; if (k === 'inv' && t <= 1.05) t = 0; if (t > 0) rows.push([this.nm[id] || '', pc, n, t, m, c]); });
+            T.forEach(([n, k, m, c]) => { let t = +v[k] || 0; if (k === 'laser' && (v.au || (id === me && G.shipId === 'aurora'))) t = 0; if (k === 'inv' && t <= 1.05) t = 0; if (t > 0) rows.push([this.nm[id] || '', pc, n, t, m, c]); });
         });
         const sl = host ? g.slowTimer : (this.slowLeft || 0);
         if (sl > 0) rows.push([this.slowBy || '', '#9ff', '敵彈減速', sl, 6, '#9aa8ff']);
