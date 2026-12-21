@@ -286,7 +286,7 @@
     <canvas id="gameCanvas"></canvas>
     <div id="ui-layer"></div>
     <div id="hud" style="display:none;">
-        <div class="hud-item hud-btns"><button class="hbtn" onclick="game.goHome()" title="回首頁">⌂ 首頁</button><button class="hbtn" onclick="game.openSettings()" title="設定">⚙ 設定</button><button class="hbtn" onclick="game.toggleFullscreen()" title="全螢幕">⛶</button><button class="hbtn" id="pause-btn" onclick="game.togglePause();this.blur()" title="暫停 [Esc]">❚❚</button></div>
+        <div class="hud-item hud-btns"><button class="hbtn" onclick="game.goHome()" title="回首頁">⌂ 首頁</button><button class="hbtn" onclick="game.openSettings()" title="設定">⚙ 設定</button><button class="hbtn" onclick="game.toggleFullscreen()" title="全螢幕">⛶</button><button class="hbtn" onclick="game.showBlockInfo();this.blur()" title="本區塊敵機／Boss 資訊">?</button><button class="hbtn" id="pause-btn" onclick="game.togglePause();this.blur()" title="暫停 [Esc]">❚❚</button></div>
         <div class="hud-item hud-dm">暗物質: <span id="dm-val">0</span></div>
         <div class="hud-item" id="hud-en" style="display:none">敵戰機: <span id="en-val">0</span> 台</div>
         <div class="hud-item">LVL: <span id="lvl-val">1-1</span></div>
@@ -444,10 +444,20 @@ document.addEventListener('keydown', e => { const t = e.target; if (t && (t.tagN
 // ===== 等比例縮放：遊戲以「虛擬世界」(寬 ≥ 540、高 900 為基準) 運作，畫布再等比例放大到實際螢幕 =====
 // ★ 版本號格式：日期＋英文字母，如 20261116a 是當天第一版、20261116b 是第二版（較新）。
 // ★ 不要手動修改！請在專案資料夾執行  node release.js  ，它會自動產生新版本號、同步 sw.js、並更新 version.json（檔案清單與雜湊值）。
-const APP_VERSION = '20261221c', APP_AUTHOR = '郭柏宏';
+const APP_VERSION = '20261221e', APP_AUTHOR = '郭柏宏';
 // 版本更新紀錄（大廳「版本更新紀錄」磚會顯示）。★每次發佈新版本：在最上面加一筆 { v: '版本號', items: [重點條列] }；只顯示最近 5 筆，更舊的會自動被擠掉（CHANGE_KEEP）
 const CHANGE_KEEP = 5;
 const CHANGELOG = [
+    { v: '20261221e', items: [
+        'PK 對戰大改版（2 vs 2）：開戰前先「選角」（主控端 1 台→客戶端 2 台→主控端 2 台→客戶端 1 台，雙方不可重複選同一台），再「禁用」（各自禁掉對方 1 台），最後「排出場順序」。',
+        '對戰中第一台被打到沒血，第二台會接著出場（2 秒無敵，連成語攻擊也免疫）；單方兩台都歸零即落敗。對戰時間上限延長為 300 秒，時間到時比較剩餘台數與血量。',
+        '對戰畫面顯示對手目前戰機與剩餘台數，我方剩餘台數也會顯示。',
+    ] },
+    { v: '20261221d', items: [
+        '戰鬥畫面上方（全螢幕按鈕旁）新增「?」：點開會顯示目前小關（例如 14-2）的敵戰機總數、剩餘數與各機種資料；Boss 關則顯示該 Boss 的屬性、血量、裝甲，雙星挑戰與多人闖關詞綴的規則也整理在這裡。單機與同機多人點開會暫停，返回後繼續；連線闖關不會暫停。',
+        'Boss 身旁不再顯示冗長的規則說明文字（雙星關卡規則、多人闖關詞綴），改在「?」裡查看。',
+        '修正雙星第 25 關圖鑑說明裡的護盾數字（補滿為 100 發）。',
+    ] },
     { v: '20261221c', items: [
         '修正極光號：退出再進入關卡後，雷射蓄力不再接續上次的進度，一律重新蓄力。',
         '修正任何戰機發動貫穿雷射時陣亡：光束立即消失，過關到下一關也不會殘留。',
@@ -599,6 +609,17 @@ const XMAX = 3, xCost = n => Math.round(600 * Math.pow(2.4, n) / 10) * 10;   // 
 const TWIN_HP = 1.5, TWIN_ATK = 1.3, TWIN_BOND = 100, BOND_MAX = 999, TWIN_FE_MAX = 3000, TWIN_FE_MIN = 500, TWIN_FE_STEP = 3;   // 雙星關卡：血量／攻擊倍率、進入所需羈絆值、羈絆值上限、友情能量條所需攻擊次數（羈絆 100＝3000 次，每多 1 點羈絆少 3 次，最少 500 次）
 const twinNeed = bond => Math.max(TWIN_FE_MIN, Math.min(TWIN_FE_MAX, TWIN_FE_MAX - Math.max(0, (bond | 0) - TWIN_BOND) * TWIN_FE_STEP));
 const TWIN_BOSS_NAMES = { 1:'時砂', 2:'熔炮', 3:'岩燼', 4:'雙璧', 5:'赤核', 6:'銅牙', 7:'白鯨', 8:'晶棘', 9:'蒼瞳' };   // 雙星挑戰 Boss 名稱（依第 19～27 關的 Boss 圖：金色沙漏蛋／熔岩巨砲／黑岩裂隙／紫電雙子艦／赤紅核心／銅球砲塔／白色艦艇／水晶尖刺／藍色多眼艦）
+const TWIN_INFO = {
+    1: ['免疫所有子彈傷害（攻擊仍會累積友情能量）。只有「發動成語」能傷害它：不論成語，每次扣 1/10 血量。', '集字卡、輪流發動成語；戰機的火力不重要，移動快、容易撿字卡的疾風號最方便，助力號的增益也有幫助。', ['wind', 'aid', 'star']],
+    2: ['免疫穿甲號與穿甲彈。會發出巨大砲彈，堡壘號被砲彈擊中每次只受 1 點傷害。堡壘號的砲彈固定造成 10000～20000 傷害（不爆擊），其他戰機只造成固定 100～200。', '派堡壘號輸出並吸收砲彈，另一人可用助力號幫它加血；穿甲類攻擊一律無效。', ['bastion', 'aid']],
+    3: ['傷害小於 8000 的攻擊無效。烈焰號傷害 ×10（巨彈必爆擊）、暗殺號傷害 ×5（必定爆擊），其餘戰機傷害變成原來的 1/5。', '烈焰號與暗殺號是主力，其他人負責閃避與撿字卡。', ['blaze', 'assassin']],
+    4: ['雙機同體：前後包抄的兩台戰機，共用同一條血條。', '全向火網的環陣號可以同時照顧前後兩個方向；本關 Boss 皮薄，連射號、暗殺號剋制它，可以搭配輸出。', ['nova', 'storm', 'assassin']],
+    5: ['免疫子彈，擊中會累積 Boss 怒氣（2000 次命中）；怒氣滿時 Boss 會在螢幕中快速橫衝直撞 15 秒，被碰到的人損失 1/5 最大血量（碰撞後短暫無敵）。每 10 秒放出大量成語塊，成語傷害每次扣 1/10 血量。', '選射速不高的戰機（烈焰號、暗殺號）可以少累積怒氣；Boss 橫衝直撞時專心閃躲，盡量靠成語輸出，機動高的疾風號也容易閃。', ['blaze', 'assassin', 'wind']],
+    6: ['砲彈越大傷害越高（20～20000），爆擊率也越高。', '烈焰號的巨彈傷害最高；暗殺號的狙擊也不錯。', ['blaze', 'assassin']],
+    7: ['Boss 每 5 秒會生成一面護盾，可擋下 100 發子彈；就算上一面還沒被打破，也會直接補滿成 100。護盾存在時，子彈、雷射等攻擊都無法傷害 Boss，只有護盾被打破後、到下一次補滿之前的空檔才能正常造成傷害。友情震波可以無視護盾直接造成傷害。', '射速快、彈道多的戰機破盾最快：連射號（也剋制本關皮薄的 Boss）、環陣號、星藍號；破盾越早，空檔越長，輸出時間也越多。單發重擊但射速慢的戰機（烈焰號、堡壘號）破不了盾。', ['storm', 'nova', 'star']],
+    8: ['反彈裝甲：每次受到傷害有 5% 機率反擊，我方損失 25% 血量。穿甲彈與穿甲效果成語不會觸發反彈。Boss 血量 ×1.6、攻擊更快，並定時迸射晶棘彈幕（周圍一圈＋瞄準扇形），血量低於一半會暴走、彈幕更密更快。', '穿甲號不會觸發反彈，最安全；其次選射速低、單發重的烈焰號、暗殺號（命中次數少，觸發反彈的機會也少）；連射號命中次數太多，最容易被反彈，其他戰機最好搭配穿甲成語。', ['lance', 'blaze', 'assassin']],
+    9: ['Boss 會隨機分裂與合併，滿場高速移動；每 30 秒定點停住 12 秒，每 5 秒鎖定三個目標狙擊（移動可閃避），並放出中量彈幕。彈幕會抵銷我方子彈（暗殺號狙擊、烈焰號大彈除外）。', '用烈焰號大彈或暗殺號狙擊輸出（不會被彈幕抵銷）；一直移動閃避鎖定，機動高的疾風號比較好閃。', ['blaze', 'assassin', 'wind']]
+};
 const TWIN_LET = ['19', '20', '21', '22', '23', '24', '25', '26', '27'];   // 雙星關卡的顯示編號（第 19～27 關）
 const TWIN_RULE = { 1: '19・免疫子彈，只吃成語傷害（每次 1/10 血量）', 2: '20・免疫穿甲號／穿甲彈；堡壘號重擊、對砲彈只受 1 傷害', 3: '21・傷害 < 8000 無效；烈焰號 ×10、暗殺號 ×5（必爆擊），其餘 ×1/5', 4: '22・雙機同體（前後包抄）・共用血條', 5: '23・免疫子彈；怒氣滿時橫衝直撞 15 秒（碰到損失 1/5 血量），成語傷害 1/10 血量', 6: '24・砲彈越大，傷害與爆擊率越高', 7: '25・每 5 秒補滿一面可擋 100 發子彈的護盾，打破後的空檔才能造成傷害（友情震波無視護盾）', 8: '26・反彈裝甲（非穿甲攻擊 5% 觸發反擊 25%）＋晶棘迸射彈幕，血量與火力更高', 9: '27・隨機分裂／合併、滿場狂奔、定點三連狙擊、彈幕可抵銷我方子彈' };
 const COIN_K = 0.02, COOP_ATK = 5, COOP_HP = 5;   // 多人闖關：銀河幣換算係數、小怪與 Boss 的攻擊／血量倍率
@@ -775,6 +796,7 @@ const pkLevels = (S, T) => {
     while (extra > 0) { let moved = false; for (const [k] of STAT_KEYS) { if (extra > 0 && lv[k] < S.cap[k]) { lv[k]++; extra--; moved = true; } } if (!moved) break; }
     return lv;
 };   // PK 場地：所有戰機各項能力一律固定的等級（不使用玩家自己的升級，也不影響真實進度）
+const PK_ORDER = ['host', 'guest', 'guest', 'host', 'host', 'guest'], PK_TIME = 300;   // 選角輪流順序：A1→B2→A2→B1；對戰時間上限（2 vs 2，延長為 300 秒）
 const PK_NERF = { blaze: 0.6, storm: 0.7, lance: 0.8 }, SNIPE_K_PK = 3.5, SNIPE_PK_CRIT = 0.1, PK_SNIPE_SPEED = 1500;   // 各戰機 PK 傷害倍率／PK 狙擊傷害倍率／爆擊加成／子彈速度（一般子彈 800）
 // ===== 平衡調整：堡壘號擋彈／烈焰號巨彈 =====
 const BASTION_BLOCK0 = 0.7, BASTION_BLOCK_LV = 0.3;   // 堡壘號：子彈傷害 ≤ 0.7＋0.3×裝甲等級 時被裝甲擋下，每顆只造成 1 點傷害（一般彈 1／強化彈 1.3～1.5／重砲 2／3／狙擊 4 以上）
@@ -782,6 +804,14 @@ function bastionLv(maxHp) { return Math.max(0, Math.round((maxHp - SHIPS.find(x 
 function bastionBlocks(maxHp, dmg) { return dmg <= BASTION_BLOCK0 + BASTION_BLOCK_LV * bastionLv(maxHp); }
 const BLAZE_SCALE = 2, BLAZE_CENTER = 2.0, BLAZE_EDGE = 0.4;   // 烈焰號：子彈半徑 ×2（面積 ×4）；彈心打中目標中心傷害 ×2.0，越往外圈遞減到 ×0.4
 const BLAZE_SHOCK_R0 = 100, BLAZE_SHOCK_R1 = 260, BLAZE_SHOCK_K = 0.5, BLAZE_WAVE_T = 0.55;   // 烈焰號震波：半徑 100（打在邊緣）～260（正中彈心；戰場寬 540，幾乎半個畫面）；對大型敵機的傷害係數；動畫秒數
+const ENEMY_DEX = [['SCOUT', '偵察機', '第 1 關起', '緩慢下降並大幅左右擺盪', '單發慢彈（頻率最低之一）', '血量低，新手關主力', 1.5],
+    ['DART', '俯衝機', '第 1 關第 2 波起', '3～5 台排成 V 字編隊，朝你的位置直線衝刺', '不開火，靠撞擊', '速度最快、血量很低', 1],
+    ['SWARM', '蜂群機', '第 2 關起', '整隊陣列一起移動：橫列、V 字或旋轉圓環（4～6 台）', '依隊形：直射、瞄準或向外放射，每台頻率很低', '體型小但成群出現', 1],
+    ['FIGHTER', '戰鬥機', '第 2 關起', '下降到定位後，橫向追著你的位置跑', '三連發瞄準彈', '第 4 關起帶 25% 護盾', 3],
+    ['SNIPER', '狙擊機', '第 3 關起', '定位後與你「鏡像」移動（你往左它往右）', '紅色瞄準線會追著你；線不動滿 2.5 秒就射出高傷害極速子彈（一直移動就能閃）', '瞄準時不會移動', 2.5],
+    ['BOMBER', '轟炸機', '第 4 關起', '橫掃整個畫面，到邊緣就往下一排', '三向彈、五向彈、慢速大炸彈輪替', '射擊頻率高、體型大', 6],
+    ['TANK', '坦克', '第 5 關起', '沉重地直線推進並駐守，只有輕微橫移', '重砲五向齊射（頻率低、彈大）', '帶 40% 護盾，血量最高', 10],
+    ['GUARD', '護衛機', '第 5 關起', '成對繞圈巡邏', '兩次雙發瞄準彈（雙擊）', '帶 60% 護盾', 5]];
 const BLAZE_SMALL = { SCOUT: 1, DART: 1, SWARM: 1, FIGHTER: 1, SNIPER: 1 };   // 小型機種：被震波波及就直接摧毀（轟炸機、護衛機、坦克屬於大型，只吃震波傷害）
 const BLAZE_COMBO_MUL = 1.5, BLAZE_COMBO_GAP = 2, BLAZE_COMBO_HITS = 5;   // 烈焰號連擊：每連續擊中 1 次，傷害再 ×1.5（第 1 發 ×1、第 2 發 ×1.5、第 3 發 ×2.25……）；兩發命中相隔超過 2 秒就中斷、重新計算；最多計 5 連擊（第 5 發 ×5.0625，之後維持不再增加，避免傷害過高）
 function bigify(b) { if (b.sid === 'blaze') { b.radius *= BLAZE_SCALE; b.big = true; } }
@@ -800,6 +830,12 @@ function snipeN(lv) { lv = lv || 0; const cap = SHIPS.find(s => s.pat === 'snipe
 function covLabel(S, lv) { if (S.pat === 'snipe') return snipeN(lv) + ' 目標'; const sh = patternShots(S, lv); return S.pat === 'big' ? '大彈×' + (sh[0].rs * BLAZE_SCALE).toFixed(2) : sh.length + ' 發'; }
 const LIFESTEAL_T = 10, LIFESTEAL_RATE = 0.15, LIFESTEAL_CAP = 0.01, PK_LS_TOTAL = 0.3;   // 吸血：持續秒數、回復＝傷害的比例、每發最多回復自身最大血量的比例
 const CRIT_BASE = 0.2, SHOW = 100, DEF_PER_LV = 0.12, MIN_DMG_K = 0.15;   // SHOW：畫面上傷害／血量數字的倍率；每級裝甲＝12（顯示值）防禦；穿甲後最低仍有 15% 傷害
+const ENEMY_HP = { SCOUT: [1.5, 1.4], DART: [1, 0.9], SWARM: [1, 0.8], FIGHTER: [3, 3.2], SNIPER: [2.5, 2.2], BOMBER: [6, 4.2], TANK: [10, 7], GUARD: [5, 3.4] };   // 敵機血量 ＝ 基底 ＋ 係數 × 難度 t（與 spawnEnemy 相同）
+const enemyT = (st, sub, coop) => coop ? 9 + (st - 1) * 0.4 + (sub - 1) * 0.3 : (st - 1) + (sub - 1) * 0.3;
+function enemyPool(st, sub) {   // 各小關會出現的敵機種類
+    const pools = { 1: sub > 1 ? ['SCOUT', 'SCOUT', 'DART'] : ['SCOUT'], 2: ['SCOUT', 'SWARM', 'FIGHTER', 'DART'], 3: ['SCOUT', 'SWARM', 'SNIPER', 'FIGHTER', 'DART'], 4: ['DART', 'SNIPER', 'FIGHTER', 'BOMBER', 'SWARM'] };
+    return pools[st] || ['FIGHTER', 'SNIPER', 'BOMBER', 'TANK', 'GUARD', 'SWARM', 'DART'];
+}
 const ARMOR_LV = { SCOUT: 0, DART: 0, SWARM: 0, FIGHTER: 1, SNIPER: 2, BOMBER: 2, TANK: 5, GUARD: 7 }, BOSS_ARMOR = { GLASS: 2, BARRAGE: 4, TANK: 8, FINAL: 10 };
 // 子彈火力分級：大小 3 種（小中大）× 七彩 7 色（紅最弱 → 紫最強）＝ 21 級；小紅最弱、大紫最強
 const BULLET_COLORS = ['#ff2d2d', '#ff9a1f', '#ffe81f', '#35e05f', '#2aa8ff', '#4a46ff', '#b535ff'], BULLET_SIZES = [4, 6, 8.5];
@@ -1978,6 +2014,31 @@ class Game {
     }
     battleChatOn() { try { return localStorage.getItem('idiomChatBattle') !== '0'; } catch (e) { return true; } }   // 戰鬥中是否顯示聊天室（預設顯示）
     setBattleChat(on) { try { localStorage.setItem('idiomChatBattle', on ? '1' : '0'); } catch (e) {} if (window.online) online.updateChatVis(); }
+    showBlockInfo() {   // 畫面上方「?」：顯示目前小關（例如 14-2）的敵機資訊；Boss 關顯示該 Boss 的資訊。單機／同機多人會暫停，連線闖關不暫停
+        if (this.gameState !== 'PLAYING' || this.pkMode || this.dlgOpen) return;
+        if (performance.now() - (this._resumedAt || 0) < 600) return;
+        const st = this.currentStage, sub = this.currentSub, co = this.coopMode, tw = this.twinMode, final = st === 9 && sub === 3 && !tw;
+        const label = co ? (tw ? `${TWIN_LET[st - 1]}-${sub}` : `${st + 9}-${sub}`) : `${st}-${sub}`;
+        let body = '';
+        if (sub < 3) {
+            const pool = [...new Set(enemyPool(st, sub))], t = enemyT(st, sub, co), HM = co ? COOP_HP * (tw ? TWIN_HP : 1) : 1;
+            const left = this.remainEnemies(), host = !co || this.coopHost;
+            const tot = host ? (co ? (this._quota || 0) : this.waveQuota) : (this._totEn | 0);
+            body = `<p style="margin:4px 0">本區塊敵戰機共 <b style="color:var(--neon-gold);font-size:1.15em">${tot}</b> 台${left !== null ? `（剩餘 <b>${left}</b> 台）` : ''}</p>` + pool.map(ty => {
+                const D = ENEMY_DEX.find(x => x[0] === ty), hp = Math.round((ENEMY_HP[ty][0] + ENEMY_HP[ty][1] * t) * HM * SHOW), b0 = ARMOR_LV[ty] || 0, ar = b0 + (b0 > 0 ? Math.floor((st - 1) / 2) : 0) + (ty === 'FIGHTER' && st >= 4 ? 2 : 0), sh = ty === 'TANK' ? 40 : ty === 'GUARD' ? 60 : (ty === 'FIGHTER' && st >= 4 ? 25 : 0);
+                return `<div class="mx-card"><img class="sh" src="assets/enemy_${ty.toLowerCase()}.png" onerror="this.style.visibility='hidden'"><div class="tx"><b style="color:#ffd27a">${D[1]}</b><small>血量 ${hp.toLocaleString()}・裝甲 ${ar}${sh ? `・護盾 ${sh}%` : ''}</small><small>${D[3]}；${D[4]}</small></div></div>`;
+            }).join('');
+        } else {
+            const bs = this.boss, ty = BOSS_TYPES[st], I = BOSS_INFO[ty], nm = tw ? TWIN_BOSS_NAMES[st] : bossLabel(st), arm = (BOSS_ARMOR[ty] || 0) + Math.floor(st / 2);
+            const pic = tw ? `assets/boss_${st + 18}.png` : co ? `assets/boss_${st + 9}.png` : `assets/boss_${st}.png`;
+            let extra = '';
+            if (tw) { const R = (TWIN_RULE[st] || '').split('・')[1] || '', X = TWIN_INFO[st] || []; extra = `<div class="mx-sec" style="border-color:#ffd700;color:#ffd700">本關規則</div><p style="margin:2px 0;line-height:1.55">${esc(R)}</p><p style="margin:2px 0;line-height:1.55">${esc(X[0] || '')}</p><p style="margin:2px 0;line-height:1.55;color:#ffea00">對策：${esc(X[1] || '')}</p>`; }
+            else if (co && bs && bs.aff) extra = `<div class="mx-sec" style="border-color:#ffd700;color:#ffd700">Boss 詞綴</div><p style="margin:2px 0;line-height:1.55">${esc(coop.affixText(bs))}</p>`;
+            body = `<div class="mx-head"><img src="${pic}" onerror="this.onerror=null;this.src='assets/boss_${st}.png'"><div><h3 style="color:var(--neon-gold)">${esc(nm)}</h3><small>屬性：<b style="color:#fff">${I.name}</b>　${I.desc}</small><small>${bs ? `血量 ${Math.round(bs.maxHp * SHOW).toLocaleString()}・` : ''}裝甲 ${arm}</small>${tw ? '' : `<small style="color:#ffea00">建議：${I.tip}</small>`}</div></div>${extra}`;
+        }
+        this.dialog(`<div class="mx"><h3 style="color:var(--neon-gold);margin:0 0 4px">${final ? 'FINAL BOSS' : label}${sub === 3 ? '・Boss 資訊' : '・敵戰機資訊'}</h3><div style="max-height:62vh;overflow-y:auto;text-align:left">${body}</div><div style="text-align:center;margin-top:8px"><button class="btn btn-start" onclick="game.closeDlg()">${co && !this.coopLocal ? '關閉（遊戲進行中）' : '返回遊戲'} [Esc]</button></div></div>`);
+        if (co && !this.coopLocal) { this.paused = false; this.dlgResume = false; music.pause(false); }   // 連線闖關：不暫停，遊戲照常進行
+    }
     togglePause() {   // 畫面上方的暫停鍵（手機／平板用）。暫停中點任何地方（含這個鍵）都會先由 anyInputResume 恢復，所以這裡只負責「暫停」
         if (this.gameState !== 'PLAYING' || this.paused || this.casting || this.dlgOpen || this.pkMode) return;
         if (performance.now() - (this._resumedAt || 0) < 600) return;   // 剛剛這一下點擊已經用來恢復遊戲，不要又立刻暫停
@@ -2686,13 +2747,7 @@ class Game {
 
     spawnEnemy(force) {
         const diff = this.currentStage + this.currentSub, t = this.coopMode ? 9 + (this.currentStage - 1) * 0.4 + (this.currentSub - 1) * 0.3 : (this.currentStage - 1) + (this.currentSub - 1) * 0.3, W = WORLD.w, st = this.currentStage;   // 多人闖關：難度從「比第 9 關更難」起跳
-        const pools = {
-            1: this.currentSub > 1 ? ['SCOUT', 'SCOUT', 'DART'] : ['SCOUT'],
-            2: ['SCOUT', 'SWARM', 'FIGHTER', 'DART'],
-            3: ['SCOUT', 'SWARM', 'SNIPER', 'FIGHTER', 'DART'],
-            4: ['DART', 'SNIPER', 'FIGHTER', 'BOMBER', 'SWARM']
-        };
-        const pool = pools[st] || ['FIGHTER', 'SNIPER', 'BOMBER', 'TANK', 'GUARD', 'SWARM', 'DART'];
+        const pool = enemyPool(st, this.currentSub);
         const eType = force || pool[Math.floor(Math.random() * pool.length)];
         const D = {
             SCOUT:   { speed: 50 + t * 28, hp: 1.5 + t * 1.4, r: 19, c: '#00ffcc', iv: Math.max(2.8, 5.5 - t * 0.4), mv: 'sway' },
@@ -4496,14 +4551,7 @@ const online = window.online = {
                 <details><summary>詳細說明</summary><div class="t">${rest ? rest + '<br>' : ''}<b>火力覆蓋・${COV_INFO[S.pat][0]}</b>（初始 ${covLabel(S, S.base.cov)} → 滿級 ${covLabel(S, c.cov)}）：${COV_INFO[S.pat][1]}</div></details></div></div>`; }).join('');
     },
     dexEnemies() {
-        const E = [['SCOUT', '偵察機', '第 1 關起', '緩慢下降並大幅左右擺盪', '單發慢彈（頻率最低之一）', '血量低，新手關主力', 1.5],
-            ['DART', '俯衝機', '第 1 關第 2 波起', '3～5 台排成 V 字編隊，朝你的位置直線衝刺', '不開火，靠撞擊', '速度最快、血量很低', 1],
-            ['SWARM', '蜂群機', '第 2 關起', '整隊陣列一起移動：橫列、V 字或旋轉圓環（4～6 台）', '依隊形：直射、瞄準或向外放射，每台頻率很低', '體型小但成群出現', 1],
-            ['FIGHTER', '戰鬥機', '第 2 關起', '下降到定位後，橫向追著你的位置跑', '三連發瞄準彈', '第 4 關起帶 25% 護盾', 3],
-            ['SNIPER', '狙擊機', '第 3 關起', '定位後與你「鏡像」移動（你往左它往右）', '紅色瞄準線會追著你；線不動滿 2.5 秒就射出高傷害極速子彈（一直移動就能閃）', '瞄準時不會移動', 2.5],
-            ['BOMBER', '轟炸機', '第 4 關起', '橫掃整個畫面，到邊緣就往下一排', '三向彈、五向彈、慢速大炸彈輪替', '射擊頻率高、體型大', 6],
-            ['TANK', '坦克', '第 5 關起', '沉重地直線推進並駐守，只有輕微橫移', '重砲五向齊射（頻率低、彈大）', '帶 40% 護盾，血量最高', 10],
-            ['GUARD', '護衛機', '第 5 關起', '成對繞圈巡邏', '兩次雙發瞄準彈（雙擊）', '帶 60% 護盾', 5]];
+        const E = ENEMY_DEX;
         return E.map(e => `<div class="cx-card" style="--c:#ff6b6b"><div class="pic"><img src="assets/enemy_${e[0].toLowerCase()}.png" onerror="this.style.visibility='hidden'"></div>
             <div class="inf"><h3>${e[1]}<small>${e[2]}</small></h3>
             <div class="chips2"><span>基準血量 <b>${e[6] * SHOW}</b></span><span>裝甲等級 <b>${ARMOR_LV[e[0]]}</b></span></div>
@@ -4537,17 +4585,7 @@ const online = window.online = {
     },
     dexTwinBosses() {   // 圖鑑：雙星挑戰 Boss（第 19～27 關；限 2 人）
         const MV = { hover: '懸停漂移', sweep: '左右橫掃', orbit: '橢圓環繞', dash: '隨機衝刺', chase: '追蹤玩家', zigzag: '快速折返' }, SH = { aim: '瞄準單發', aim3: '三連瞄準', burst: '扇形彈', ring: '環形彈', spiral: '螺旋彈', rain: '雨狀彈', wall: '彈牆（留缺口）', curtain: '密集彈幕' };
-        const INFO = {
-            1: ['免疫所有子彈傷害（攻擊仍會累積友情能量）。只有「發動成語」能傷害它：不論成語，每次扣 1/10 血量。', '集字卡、輪流發動成語；戰機的火力不重要，移動快、容易撿字卡的疾風號最方便，助力號的增益也有幫助。', ['wind', 'aid', 'star']],
-            2: ['免疫穿甲號與穿甲彈。會發出巨大砲彈，堡壘號被砲彈擊中每次只受 1 點傷害。堡壘號的砲彈固定造成 10000～20000 傷害（不爆擊），其他戰機只造成固定 100～200。', '派堡壘號輸出並吸收砲彈，另一人可用助力號幫它加血；穿甲類攻擊一律無效。', ['bastion', 'aid']],
-            3: ['傷害小於 8000 的攻擊無效。烈焰號傷害 ×10（巨彈必爆擊）、暗殺號傷害 ×5（必定爆擊），其餘戰機傷害變成原來的 1/5。', '烈焰號與暗殺號是主力，其他人負責閃避與撿字卡。', ['blaze', 'assassin']],
-            4: ['雙機同體：前後包抄的兩台戰機，共用同一條血條。', '全向火網的環陣號可以同時照顧前後兩個方向；本關 Boss 皮薄，連射號、暗殺號剋制它，可以搭配輸出。', ['nova', 'storm', 'assassin']],
-            5: ['免疫子彈，擊中會累積 Boss 怒氣（2000 次命中）；怒氣滿時 Boss 會在螢幕中快速橫衝直撞 15 秒，被碰到的人損失 1/5 最大血量（碰撞後短暫無敵）。每 10 秒放出大量成語塊，成語傷害每次扣 1/10 血量。', '選射速不高的戰機（烈焰號、暗殺號）可以少累積怒氣；Boss 橫衝直撞時專心閃躲，盡量靠成語輸出，機動高的疾風號也容易閃。', ['blaze', 'assassin', 'wind']],
-            6: ['砲彈越大傷害越高（20～20000），爆擊率也越高。', '烈焰號的巨彈傷害最高；暗殺號的狙擊也不錯。', ['blaze', 'assassin']],
-            7: ['Boss 每 5 秒會生成一面護盾，可擋下 100 發子彈；就算上一面還沒被打破，也會直接補滿成 80。護盾存在時，子彈、雷射等攻擊都無法傷害 Boss，只有護盾被打破後、到下一次補滿之前的空檔才能正常造成傷害。友情震波可以無視護盾直接造成傷害。', '射速快、彈道多的戰機破盾最快：連射號（也剋制本關皮薄的 Boss）、環陣號、星藍號；破盾越早，空檔越長，輸出時間也越多。單發重擊但射速慢的戰機（烈焰號、堡壘號）破不了盾。', ['storm', 'nova', 'star']],
-            8: ['反彈裝甲：每次受到傷害有 5% 機率反擊，我方損失 25% 血量。穿甲彈與穿甲效果成語不會觸發反彈。Boss 血量 ×1.6、攻擊更快，並定時迸射晶棘彈幕（周圍一圈＋瞄準扇形），血量低於一半會暴走、彈幕更密更快。', '穿甲號不會觸發反彈，最安全；其次選射速低、單發重的烈焰號、暗殺號（命中次數少，觸發反彈的機會也少）；連射號命中次數太多，最容易被反彈，其他戰機最好搭配穿甲成語。', ['lance', 'blaze', 'assassin']],
-            9: ['Boss 會隨機分裂與合併，滿場高速移動；每 30 秒定點停住 12 秒，每 5 秒鎖定三個目標狙擊（移動可閃避），並放出中量彈幕。彈幕會抵銷我方子彈（暗殺號狙擊、烈焰號大彈除外）。', '用烈焰號大彈或暗殺號狙擊輸出（不會被彈幕抵銷）；一直移動閃避鎖定，機動高的疾風號比較好閃。', ['blaze', 'assassin', 'wind']]
-        };
+        const INFO = TWIN_INFO;
         const hpOf = (st, N) => { const ty = BOSS_TYPES[st], M = bossMods(9, ty); return Math.round(5000 * M.hp * COOP_HP * TWIN_HP * (1 + 0.08 * (st - 1)) * (0.75 + 0.25 * N)) * SHOW; };
         const fmt = n => n.toLocaleString('en-US');
         const intro = `<div class="cx-card" style="--c:#ffd700"><div class="pic"><span style="font-size:2.6rem">✦</span></div><div class="inf"><h3>雙星挑戰 Boss<small>限 2 人・第 19～27 關・羈絆值 ${TWIN_BOND}</small></h3><div class="t">Boss 血量 ×${TWIN_HP}、攻擊 ×${TWIN_ATK}（再疊加多人闖關的 ×${COOP_HP}），9 關各有專屬機制。<br><b>友情能量</b>：攻擊敵方會累積能量（羈絆值 ${TWIN_BOND} 需 ${TWIN_FE_MAX} 次，羈絆越高越少，最少 ${TWIN_FE_MIN} 次），集滿釋放震波，清除全場敵彈與敵機，並對 Boss 造成 1/5 血量傷害。掉落的是<b>雙星幣</b>。</div></div></div>`;
@@ -4710,10 +4748,11 @@ const online = window.online = {
     // ===== PK 對戰 =====
     renderPK() {
         const p = this.pk;
-        if (!p) { ui(`<div class="menu-overlay" style="width:min(92vw,420px)"><h2 class="shop-title">PK 對戰</h2><p class="muted">主控端建立房間後，把 4 位數房間密碼給對方；對方輸入密碼即可加入。確認場地與戰機後開戰：雙方面對面互射，沒有 NPC 戰機；戰場中央會飄過兩倍數量的成語字塊，誰打爆字塊，字就飄向誰，集滿成語再發動招式攻擊對手。</p>
+        if (!p) { ui(`<div class="menu-overlay" style="width:min(92vw,420px)"><h2 class="shop-title">PK 對戰</h2><p class="muted">主控端建立房間後，把 4 位數房間密碼給對方；對方輸入密碼即可加入。2 vs 2：雙方輪流選角、各禁用對方 1 台、排出場順序後開戰，第一台陣亡會換第二台。雙方面對面互射，沒有 NPC 戰機；戰場中央會飄過兩倍數量的成語字塊，誰打爆字塊，字就飄向誰，集滿成語再發動招式攻擊對手。</p>
             <button class="btn btn-start" onclick="online.createRoom()">建立房間（主控端）</button>
             <div style="margin:12px 0">輸入房間密碼加入（客戶端）<input class="inp" id="pk-code" maxlength="4" inputmode="numeric" placeholder="4 位數房間密碼"><button class="btn" onclick="online.joinRoom(document.getElementById('pk-code').value)">加入房間</button></div>${BACK}</div>`); return; }
         const r = p.room || {}, host = p.role === 'host', me = host ? 'host' : 'guest', both = r.guest && r.hostReady && r.guestReady;
+        if (r.state === 'draft') { ui(this.pkDraftHtml(r, host, me)); return; }
         const shipName = id => { const S = SHIPS.find(x => x.id === id); return S ? S.name : '—'; };
         const owned = SHIPS.filter(S => G.fleet[S.id].own);
         ui(`<div class="menu-overlay" style="width:min(94vw,520px)"><h2 class="shop-title">房間 <span style="color:var(--neon-gold);letter-spacing:.2em">${esc(p.code)}</span></h2>
@@ -4721,10 +4760,10 @@ const online = window.online = {
             <div class="row"><span>場地：${r.stage ? `第 ${r.stage} 關・${BOSS_NAMES[r.stage]}` : '🎲 隨機（開戰時抽選）'}</span><small style="color:#9ab">🎵 背景音樂隨地圖切換</small></div>
             <div style="height:70px;margin:6px 0;border-radius:8px;border:1px solid #334;display:flex;align-items:center;justify-content:center;font-size:1.3rem;letter-spacing:.2em;color:var(--neon-gold);${r.stage ? `background:linear-gradient(rgba(0,0,10,.4),rgba(0,0,10,.4)),url(assets/bg/stage${r.stage}.jpg) center/cover` : 'background:repeating-linear-gradient(45deg,#0b0b22,#0b0b22 10px,#12122e 10px,#12122e 20px)'}">${r.stage ? '' : '🎲 隨機地圖'}</div>
             ${host ? `<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:6px 0">${[1,2,3,4,5,6,7,8,9].map(n => `<button onclick="online.pkMap(${n})" title="第 ${n} 關・${BOSS_NAMES[n]}" style="height:46px;border-radius:6px;cursor:pointer;color:#fff;font-size:.75rem;font-family:inherit;text-shadow:0 0 4px #000,0 0 4px #000;border:2px solid ${r.stage === n ? 'var(--neon-gold)' : '#334'};background:linear-gradient(rgba(0,0,10,.35),rgba(0,0,10,.35)),url(assets/bg/stage${n}.jpg) center/cover">${n}</button>`).join('')}<button onclick="online.pkMap(0)" style="height:46px;border-radius:6px;cursor:pointer;color:#fff;font-size:.85rem;font-family:inherit;border:2px solid ${!r.stage ? 'var(--neon-gold)' : '#334'};background:#0b0b22">🎲 隨機</button></div>` : ''}
-            <div class="row"><span>主控端：${esc(r.hostName || '')}　${shipName(r.hostShip)}</span><b>${r.hostReady ? '已準備' : '未準備'}</b></div>
-            <div class="row"><span>客戶端：${r.guest ? esc(r.guestName) + '　' + shipName(r.guestShip) : '等待玩家加入…'}</span><b>${r.guest ? (r.guestReady ? '已準備' : '未準備') : ''}</b></div>
-            <h4>選擇戰機</h4><p class="muted" style="margin:2px 0 6px">PK 場地：所有戰機各項能力一律為 ${pkTierOf(r)} 級（不使用你的升級）；超過該能力上限的點數，會自動分配到其他還沒滿的能力上。磁吸固定 ${PK_MAGNET} 級、成語列固定 ${PK_SLOTS} 格（不可調整）</p>
-            ${host ? `<div style="margin:6px 0"><b>裝備最高層級</b> ${[3, 4, 5, 6, 7, 8].map(n => `<button class="chip ${pkTierOf(r) === n ? 'on' : ''}" onclick="online.pkTier(${n})">${n}</button>`).join('')}</div>` : `<div class="muted" style="margin:6px 0">裝備最高層級：${pkTierOf(r)}（由主控端設定）</div>`}<div>${owned.map(S => `<button class="chip ${G.shipId === S.id ? 'on' : ''}" onclick="online.pkShip('${S.id}')">${S.name}</button>`).join('')}</div>
+            <div class="row"><span>主控端：${esc(r.hostName || '')}</span><b>${r.hostReady ? '已準備' : '未準備'}</b></div>
+            <div class="row"><span>客戶端：${r.guest ? esc(r.guestName) : '等待玩家加入…'}</span><b>${r.guest ? (r.guestReady ? '已準備' : '未準備') : ''}</b></div>
+            <h4>對戰規則（2 vs 2）</h4><p class="muted" style="margin:2px 0 6px">雙方按下「準備」、主控端開戰後進入：①選角（主控端1台→客戶端2台→主控端2台→客戶端1台，雙方不可重複）②禁用（各禁掉對方 1 台）③排出場順序。第一台被打到沒血，第二台會接著出場（2 秒無敵）；單方兩台都歸零即落敗。PK 場地：所有戰機各項能力一律為 ${pkTierOf(r)} 級（不使用你的升級）；超過該能力上限的點數，會自動分配到其他還沒滿的能力上。磁吸固定 ${PK_MAGNET} 級、成語列固定 ${PK_SLOTS} 格</p>
+            ${host ? `<div style="margin:6px 0"><b>裝備最高層級</b> ${[3, 4, 5, 6, 7, 8].map(n => `<button class="chip ${pkTierOf(r) === n ? 'on' : ''}" onclick="online.pkTier(${n})">${n}</button>`).join('')}</div>` : `<div class="muted" style="margin:6px 0">裝備最高層級：${pkTierOf(r)}（由主控端設定）</div>`}
             <div style="display:flex;gap:8px;margin-top:10px"><button class="btn ${r[me + 'Ready'] ? '' : 'btn-start'}" onclick="online.pkReady()">${r[me + 'Ready'] ? '取消準備' : '準備'}</button>
             ${host ? `<button class="btn btn-start" ${both ? '' : 'disabled'} onclick="online.pkStart()">開戰</button>` : ''}</div>
             ${host && this.friends.length ? `<h4>邀請好友</h4>${this.friends.map(f => `<button class="chip" onclick="online.invite('${f.uid}')">${esc(f.name)}</button>`).join('')}` : ''}
@@ -4775,6 +4814,7 @@ const online = window.online = {
             const prev = p.room; p.room = s.data(); const r = p.room;
             if (role === 'host' && prev) Object.entries(r.invited || {}).forEach(([id, x]) => { if (x.st === 'declined' && ((prev.invited || {})[id] || {}).st !== 'declined') toast(`${x.name || '對方'} 已拒絕邀請`); });
             if (role === 'host' && r.guest === null && p.started) { /* 對手離開 */ }
+            if (role === 'host' && r.state === 'draft') { const k = r.phase === 'ban' && r.hostBan && r.guestBan ? 'o' : r.phase === 'order' && r.hostOrd && r.guestOrd ? 'b' : ''; if (k && p.adv !== k) { p.adv = k; if (k === 'o') this.roomUpdate({ phase: 'order' }); else this.pkBegin(r); } }
             if (r.state === 'playing' && !p.started) this.startMatch(); else if (r.state === 'ended' && !p.over) this.endMatch(r.winner); else if (G.gameState === 'PK') this.renderPK();
         }, e => toast(errMsg(e)));
         if (G.gameState !== 'PK') G.setState('PK'); else this.renderPK();
@@ -4794,9 +4834,55 @@ const online = window.online = {
         if (G._realMg !== undefined && G._realMg !== null) { G.magnetLvl = G._realMg; G.maxSlots = G._realSl; } G._realMg = G._realSl = null;
         G._pkFleet = G._realFleet = null; G.applyUpgrades();
     },
-    pkShip(id) { G.shipId = id; G.applyUpgrades(); G.save(); this.roomUpdate({ [this.pk.role + 'Ship']: id }); },
+    pkD(r) {   // 選角資料：雙方選的戰機、輪到誰、禁用後的最終 2 台
+        const seq = r.pickSeq || [], h = seq.filter(x => x.by === 'host').map(x => x.id), g = seq.filter(x => x.by === 'guest').map(x => x.id);
+        return { seq, h, g, turn: seq.length < 6 ? PK_ORDER[seq.length] : null, team: { host: h.filter(x => x !== r.guestBan), guest: g.filter(x => x !== r.hostBan) } };
+    },
+    pkDraftHtml(r, host, me) {
+        const D = this.pkD(r), opp = host ? 'guest' : 'host', nm = id => { const S = SHIPS.find(x => x.id === id); return S ? S.name : '—'; };
+        const mine = host ? D.h : D.g, theirs = host ? D.g : D.h, oName = esc(r[opp + 'Name'] || '對手');
+        const chip = (id, on, fn, dim) => `<button class="chip ${on ? 'on' : ''}" ${fn ? `onclick="${fn}"` : 'disabled'} style="${dim ? 'opacity:.35;text-decoration:line-through' : ''}">${nm(id)}</button>`;
+        const col = (t, a) => `<div style="flex:1;min-width:0"><b>${t}</b><div style="min-height:36px;margin-top:4px">${a.length ? a.map(id => chip(id, false, '')).join('') : '<span class="muted">—</span>'}</div></div>`;
+        let title = '', body = '';
+        if (r.phase === 'pick') {
+            const my = D.turn === me; let run = 0; for (let i = D.seq.length; i < 6 && PK_ORDER[i] === D.turn; i++) run++;
+            title = `① 選角（${D.seq.length}/6）`;
+            body = `<p style="color:${my ? 'var(--neon-gold)' : '#9ab'}">${my ? `輪到你：還可選 ${run} 台` : `等待 ${oName} 選擇…`}</p><div>${SHIPS.map(S => { const used = D.seq.some(x => x.id === S.id); return chip(S.id, false, my && !used ? `online.pkPick('${S.id}')` : '', used); }).join('')}</div>`;
+        } else if (r.phase === 'ban') {
+            const my = r[me + 'Ban'];
+            title = '② 禁用';
+            body = my ? `<p>你禁用了 <b style="color:#ff6b6b">${nm(my)}</b>，等待對手…</p>` : `<p style="color:var(--neon-gold)">從對手的 3 台中，點選要禁用的 1 台</p><div>${theirs.map(id => chip(id, false, `online.pkBan('${id}')`)).join('')}</div>`;
+        } else {
+            const t = D.team[me], first = r[me + 'Ord'], oOk = r[opp + 'Ord'];
+            title = '③ 出場順序';
+            body = `<p>你的 2 台戰機：點選要「先出場」的那一台（被打到沒血才會換第二台）</p><div>${t.map(id => chip(id, first === id, `online.pkOrd('${id}')`)).join('')}</div>
+                <p class="muted">${first ? `先鋒：<b>${nm(first)}</b>　後備：<b>${nm(t.find(x => x !== first))}</b>（確定前可再更改）` : '尚未選擇'}　｜　對手：${oOk ? '已排好' : '排序中…'}</p>`;
+        }
+        const ban = r.phase === 'order' ? (me === 'host' ? [r.hostBan, r.guestBan] : [r.guestBan, r.hostBan]) : null;
+        return `<div class="menu-overlay" style="width:min(94vw,560px)"><h2 class="shop-title">PK 對戰・${title}</h2>
+            <div style="display:flex;gap:10px;margin:6px 0">${col('我方（' + esc(this.profile.name || '') + '）', mine)}${col('對手（' + oName + '）', theirs)}</div>
+            ${ban ? `<div class="muted" style="margin:4px 0">禁用結果：你禁了對手的 <b>${nm(ban[0])}</b>；對手禁了你的 <b>${nm(ban[1])}</b></div>` : ''}${body}
+            <button class="btn" style="margin-top:10px" onclick="online.pkLeave(true)">離開房間</button></div>`;
+    },
+    pkPick(id) { const p = this.pk, r = p && p.room; if (!r || r.phase !== 'pick') return; const D = this.pkD(r); if (D.turn !== p.role || D.seq.some(x => x.id === id)) return; const seq = [...D.seq, { by: p.role, id }]; this.roomUpdate({ pickSeq: seq, phase: seq.length >= 6 ? 'ban' : 'pick' }); },
+    pkBan(id) { const p = this.pk, r = p && p.room; if (!r || r.phase !== 'ban' || r[p.role + 'Ban']) return; const D = this.pkD(r), t = p.role === 'host' ? D.g : D.h; if (!t.includes(id)) return; this.roomUpdate({ [p.role + 'Ban']: id }); },
+    pkOrd(id) { const p = this.pk, r = p && p.room; if (!r || r.phase !== 'order' || r.state !== 'draft') return; if (!this.pkD(r).team[p.role].includes(id)) return; this.roomUpdate({ [p.role + 'Ord']: id }); },
+    pkBegin(r) {   // 主控端：雙方都排好順序後，寫入最終出場順序並開戰
+        const D = this.pkD(r), ord = k => [r[k + 'Ord'], ...D.team[k].filter(x => x !== r[k + 'Ord'])];
+        const hostTeam = ord('host'), guestTeam = ord('guest');
+        this.roomUpdate({ state: 'playing', startAt: Date.now(), playStage: r.stage || (1 + Math.floor(Math.random() * 9)), hostTeam, guestTeam, hostShip: hostTeam[0], guestShip: guestTeam[0], hostIdx: 0, guestIdx: 0 });
+    },
+    pkSt() { return { dmg: G.st.dmg, iv: G.st.interval, pen: G.st.pen, crit: G.st.crit, wl: G.weaponLvl, pt: G.ship().id, cv: G.covLv || 0, r: G.player.radius, sn: G.snipeNeedOf(G.shipId) }; },
+    pkSwitch() {   // 目前戰機陣亡：第二台接著出場，2 秒無敵
+        const p = this.pk, me = p.role; p.mi = (p.mi | 0) + 1; const id = p.team[p.mi], P = G.player.pos;
+        G.burst(P.x, P.y, 26); sfx.playPlayerHit();
+        G.shipId = id; G.applyUpgrades(); G.hp = G.maxHp; G.shield = 0; G.laserTimer = 0; G.aurT = 10; G.allies = []; G.pierceTimer = 0; G.lifestealTimer = 0; G.missileTimer = 0; G.snipe = { c: 0, t: [], fx: [] };
+        G.invincibleTimer = 2; p.invUntil = Date.now() + 2000; p.lx = undefined;
+        G.showFloatText('第二台出擊！無敵 2 秒', P.x, P.y - 60, '#7dffb0'); G.updateHUD();
+        this.roomUpdate({ [me + 'Ship']: id, [me + 'Idx']: p.mi, [me + 'St']: this.pkSt() });
+    },
     pkReady() { const k = this.pk.role + 'Ready'; this.roomUpdate({ [k]: !this.pk.room[k] }); },
-    pkStart() { const r = this.pk.room; if (r.guest && r.hostReady && r.guestReady) this.roomUpdate({ state: 'playing', startAt: Date.now(), playStage: r.stage || (1 + Math.floor(Math.random() * 9)) }); },
+    pkStart() { const r = this.pk.room; if (r.guest && r.hostReady && r.guestReady) { this.pk.adv = ''; this.roomUpdate({ state: 'draft', phase: 'pick', pickSeq: [], hostBan: null, guestBan: null, hostOrd: null, guestOrd: null }); } },
     pkLeave(userAction) {
         this.pkRestoreFleet();
         const p = this.pk; if (!p) return; this.pk = null;
@@ -4805,18 +4891,18 @@ const online = window.online = {
         try { (p.rtcOff || []).forEach(f => f()); Object.values(p.rtcCh || {}).forEach(c => c.close()); if (p.pc) p.pc.close(); } catch (e) {} p.rtcOpen = false; clearInterval(this._pkNet); { const n = $('pk-net'); if (n) n.remove(); }
         if (p.rt) { try { p.myRef.remove(); if (p.role === 'host') p.base.remove(); } catch (e) {} this.rtClose(); }
         if (p.started && !p.rt) this.roomRef(p.code).collection('pos').doc(p.role).delete().catch(() => {});
-        if (p.role === 'host') this.roomRef(p.code).delete().catch(() => {}); else if (!p.over) this.roomRef(p.code).update({ guest: null, guestName: '', guestReady: false }).catch(() => {});
+        if (p.role === 'host') this.roomRef(p.code).delete().catch(() => {}); else if (!p.over) this.roomRef(p.code).update({ guest: null, guestName: '', guestReady: false, hostReady: false, state: 'lobby', phase: null, pickSeq: [], hostBan: null, guestBan: null, hostOrd: null, guestOrd: null }).catch(() => {});
         G.pkMode = false; if (userAction && G.gameState === 'PK') this.renderPK();
     },
     startMatch() {
         const p = this.pk, r = p.room, me = p.role, opp = me === 'host' ? 'guest' : 'host'; p.started = true; p.matchId = r.startAt;
         $('game-container').insertAdjacentHTML('beforeend', '<div id="pk-hud"></div><div id="pk-net" style="position:fixed;left:6px;bottom:6px;font:11px sans-serif;color:#9ab;z-index:5;pointer-events:none"></div>');
         const keep = { s: G.startStage, b: G.bestStage }; G.bestStage = 9; G.startStage = r.playStage || r.stage || 1; G.pkMode = true; G.pkTime = 0;
-        const myShip = r[me + 'Ship']; if (myShip && G.fleet[myShip] && G.fleet[myShip].own) G.shipId = myShip;
+        p.team = (r[me + 'Team'] && r[me + 'Team'].length ? r[me + 'Team'] : [r[me + 'Ship']]).slice(0, 2); p.mi = 0; const myShip = p.team[0]; if (myShip && G.fleet[myShip] && G.fleet[myShip].own) G.shipId = myShip;
         this.pkEnterFleet(pkTierOf(r));   // 全機種能力依主控端設定的層級，雙方公平
         G.startNewGame(); G.startStage = keep.s; G.bestStage = keep.b;
         p.ghost = { x: WORLD.w / 2, y: 150, tx: WORLD.w / 2, ty: 150, cd: 600 }; p.gt = null; p.bk = 1;   // 對手（在我的畫面上方，面朝下）
-        this.roomUpdate({ [me + 'St']: { dmg: G.st.dmg, iv: G.st.interval, pen: G.st.pen, crit: G.st.crit, wl: G.weaponLvl, pt: G.ship().id, cv: G.covLv || 0, r: G.player.radius, sn: G.snipeNeedOf(G.shipId) } });   // 讓對手畫面能模擬我的子彈
+        this.roomUpdate({ [me + 'St']: this.pkSt() });   // 讓對手畫面能模擬我的子彈
         // 對手位置：用「主控端視角」的比例座標傳送；客戶端的畫面整個旋轉 180°，所以雙方都看到對方在上方、面對面
         let rt = null; try { rt = this.rtOpen(); } catch (e) { rt = null; }
         p.rt = rt;
@@ -4914,7 +5000,7 @@ const online = window.online = {
     pkApply(idiom) {   // 對手發動的攻擊在這裡結算（我是被攻擊方）
         const D = { BOMB_BOOST: 30, LASER_BEAM: 35, MISSILE: 25, PIERCE: 25 }[idiom.effect]; sfx.playIdiomFire(idiom.effect);
         if (!D) return; if (idiom.effect === 'PIERCE') G.shield = Math.floor(G.shield / 2);
-        if (G.invincibleTimer > 1.05) { G.showFloatText('免疫', G.player.pos.x, G.player.pos.y - 50, '#7dffb0'); return; }
+        if (G.invincibleTimer > 1.05 || Date.now() < ((this.pk || {}).invUntil || 0)) { G.showFloatText('免疫', G.player.pos.x, G.player.pos.y - 50, '#7dffb0'); return; }
         G.hurt(D); sfx.playPlayerHit(); G.showFloatText('-' + D, G.player.pos.x, G.player.pos.y - 50, '#ff3366'); G.burst(G.player.pos.x, G.player.pos.y, 16);
         if (idiom.effect === 'BOMB_BOOST') G.shock = { t: 0, x: G.player.pos.x, y: G.player.pos.y };
         G.updateHUD(); if (G.hp <= 0) this.pkSelfDead();
@@ -4925,9 +5011,11 @@ const online = window.online = {
         if (!p.rt && !p.rtcOpen && ((hp !== p.lastHp && Date.now() - p.lastPush > 450) || Date.now() - p.lastPush > 3000)) { p.lastHp = hp; p.lastPush = Date.now(); this.roomUpdate({ [me + 'Hp']: hp, [me + 'Max']: Math.round(G.maxHp) }); }
         if (!p.rt && !p.rtcOpen) { const x = G.player.pos.x / WORLD.w, y = G.player.pos.y / WORLD.h;   // 我的位置（主控端視角的比例座標）
           this.roomRef(p.code).collection('pos').doc(me).set({ x: me === 'host' ? x : 1 - x, y: me === 'host' ? y : 1 - y, ts: Date.now() }).catch(() => {}); }
-        const left = Math.max(0, 180 - G.pkTime), O = this.pkOpp(p), oh = O.hp === undefined ? 100 : O.hp, om = O.mx || 100, h = $('pk-hud');
-        if (h) h.innerHTML = `對手 ${esc(r[opp + 'Name'] || '')}　HP ${oh}　剩餘 ${Math.ceil(left)} 秒<div class="bar"><i style="width:${Math.min(100, oh / om * 100)}%"></i></div>`;
-        if (left <= 0) { const oppHp = O.hp === undefined ? om : O.hp; const w = hp > oppHp ? this.user.uid : hp < oppHp ? (me === 'host' ? r.guest : r.host) : 'draw'; this.pkFinish(w); }
+        const left = Math.max(0, PK_TIME - G.pkTime), O = this.pkOpp(p), oh = O.hp === undefined ? 100 : O.hp, om = O.mx || 100, h = $('pk-hud');
+        const oi = r[opp + 'Idx'] | 0, mi = p.mi | 0, osh = (SHIPS.find(x => x.id === r[opp + 'Ship']) || {}).name || '';
+        if (p.oIdx !== undefined && oi > p.oIdx && p.ghost) { G.showFloatText('對手第二台出擊！', p.ghost.x, p.ghost.y + 60, '#ffd166'); G.burst(p.ghost.x, p.ghost.y, 20); } p.oIdx = oi;
+        if (h) h.innerHTML = `對手 ${esc(r[opp + 'Name'] || '')}・${esc(osh)}（剩 ${2 - oi} 台）　HP ${oh}　剩餘 ${Math.ceil(left)} 秒<div class="bar"><i style="width:${Math.min(100, oh / om * 100)}%"></i></div><small>我方：${esc(G.ship().name)}（剩 ${(p.team || []).length - mi} 台）</small>`;
+        if (left <= 0) { const oppHp = O.hp === undefined ? om : O.hp, A = (2 - mi) * 1e6 + hp, B = (2 - oi) * 1e6 + oppHp; const w = A > B ? this.user.uid : A < B ? (me === 'host' ? r.guest : r.host) : 'draw'; this.pkFinish(w); }
         this.pkNext();
     },
     // ----- PK 面對面戰場 -----
@@ -4990,7 +5078,7 @@ const online = window.online = {
         ctx.save(); ctx.textAlign = 'center'; ctx.fillStyle = '#ff9aa8'; ctx.font = 'bold 13px ' + KAI_FONT; ctx.fillText(r[opp + 'Name'] || '', g.x, g.y - 62 * S.s - 8);
         G.drawBars(ctx, g.x, g.y - 62 * S.s, 64, hp, mx, 0, mx, '#ff5566'); ctx.restore();
     },
-    pkSelfDead() { const p = this.pk; if (!p || p.over) return; G.paused = true; const r = p.room || {}; this.pkFinish(p.role === 'host' ? r.guest : r.host); },
+    pkSelfDead() { const p = this.pk; if (!p || p.over) return; if ((p.mi | 0) < (p.team || []).length - 1) { this.pkSwitch(); return; } G.paused = true; const r = p.room || {}; this.pkFinish(p.role === 'host' ? r.guest : r.host); },
     pkFinish(w) { const p = this.pk; if (!p || p.over || p.finishing) return; p.finishing = true; this.roomUpdate({ state: 'ended', winner: w || 'draw' }); setTimeout(() => { if (this.pk === p && !p.over) this.endMatch(w || 'draw'); }, 1500); },
     endMatch(winner) {
         const p = this.pk; if (!p || p.over) return; p.over = true; G.pkMode = false; G.paused = true; clearInterval(this._pkTimer); clearInterval(this._pkNet);
@@ -5361,7 +5449,6 @@ const coop = {
             if (b.tw === 5) { const m0 = b.move; b.move = function (dt, W, pp) { if (this.dashT > 0) { roamStep(this, dt, W, WORLD.h, 600); return; } return m0.call(this, dt, W, pp); }; }   // 23 關：怒氣滿時橫衝直撞
         }
         g.boss = b; document.getElementById('boss-bar').style.display = 'block'; sfx.playReady();
-        if (g.twinMode) g.showFloatText(TWIN_RULE[g.currentStage] || '', WORLD.w / 2, WORLD.h * 0.56, '#ffd700'); else if (b.aff) g.showFloatText(this.affixText(b), WORLD.w / 2, WORLD.h * 0.56, AFFIX_COL[b.aff]);
     },
     affixText(b) { return b.final ? FORM_TXT[b.aff] : AFFIX_TXT[b.aff](b.stage); },
     setForm(b, i) {   // 終焉換形態：套用該詞綴的閹割版數值
@@ -5421,7 +5508,7 @@ const coop = {
         });
         if (g.twinMode && b.stage) {   // 雙星關卡：本關規則提示、E 的怒氣、I 的狙擊鎖定
             const tx = b.pos.x, ty = Math.max(16, b.pos.y - b.size * 0.5 - 14), I = this.twInfo();
-            ctx.save(); ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.font = 'bold 15px ' + KAI_FONT; ctx.fillStyle = '#ffd700'; const t = TWIN_RULE[b.stage] || ''; ctx.strokeText(t, tx, ty); ctx.fillText(t, tx, ty);
+            ctx.save(); ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.font = 'bold 15px ' + KAI_FONT; ctx.fillStyle = '#ffd700'; 
             if (b.stage === 5 && I) { const f = Math.min(1, I[0] / I[1]); ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(tx - 70, ty + 8, 140, 8); ctx.fillStyle = '#ff3344'; ctx.fillRect(tx - 70, ty + 8, 140 * f, 8); ctx.font = 'bold 13px ' + KAI_FONT; ctx.fillStyle = '#ff9a9a'; ctx.strokeText(`怒氣 ${I[0]} / ${I[1]}`, tx, ty + 30); ctx.fillText(`怒氣 ${I[0]} / ${I[1]}`, tx, ty + 30); }
             if (b.stage === 7 && I && I[3]) { const up = I[3][0] > 0, tt = up ? `Boss 護盾 ${I[3][0]} / 100　${I[3][1].toFixed(1)} 秒後補滿` : `護盾破裂！${I[3][1].toFixed(1)} 秒後補滿，快輸出`;
                 if (up) { ctx.save(); ctx.globalAlpha = 0.5 + 0.2 * Math.sin(g.bgClock * 6); ctx.strokeStyle = '#66ccff'; ctx.lineWidth = 6; ctx.shadowBlur = 16; ctx.shadowColor = '#66ccff'; ctx.beginPath(); ctx.arc(b.pos.x, b.pos.y, b.radius * 1.4, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
@@ -5786,7 +5873,7 @@ const coop = {
         S.ST = {}; ids.forEach(id => { const s = this.stats[id] || {}; S.ST[id] = [ri(s.dmg || 0), ri(s.tank || 0), ri(s.chr || 0)]; });
         if (g.shock && g.shock !== this._shk) { this._shk = g.shock; this.evq.push(['sh', ri(g.shock.x), ri(g.shock.y)]); }
         S.V = this.evq.splice(0, 40); this.evq.length = 0;
-        const ca = this.cast; { const rm = g.remainEnemies(); S.RM = rm === null ? -1 : rm; } S.FE = G.twinMode ? [this.fe | 0, this.feNeed | 0] : 0; S.TW = G.twinMode && g.boss ? [g.boss.rage | 0, 2000, (g.boss.marks || []).map(m => [ri(m.x), ri(m.y), r1(m.t), r1(m.max)]), [g.boss.shd | 0, r1(Math.max(0, g.boss.shT || 0))]] : 0;
+        const ca = this.cast; { const rm = g.remainEnemies(); S.RM = rm === null ? -1 : rm; S.RT = g._quota || 0; } S.FE = G.twinMode ? [this.fe | 0, this.feNeed | 0] : 0; S.TW = G.twinMode && g.boss ? [g.boss.rage | 0, 2000, (g.boss.marks || []).map(m => [ri(m.x), ri(m.y), r1(m.t), r1(m.max)]), [g.boss.shd | 0, r1(Math.max(0, g.boss.shT || 0))]] : 0;
         S.cs = ca && ca.label ? [ca.n, ca.nm, ca.idiom.word, ca.idiom.desc, ca.label, ca.text, r1(ca.t)] : 0;
         // 雙通道：① web 直連（WebRTC，最快）　② Realtime Database（比 Firestore 快很多，直連不通或塞車時自動接手）。隊員用畫面序號去重，兩條路同時到也沒關係
         const str = JSON.stringify(S), direct = this.rtcWorld(str), R = this.rtc, now = performance.now(), lag = now - (this._lagT || -1e9) < 3000;
@@ -5827,7 +5914,7 @@ const coop = {
             (S.U || []).forEach(a => { mp(a, 0); a[2] *= kx; a[3] *= ky; }); (S.M || []).forEach(a => mp(a, 1)); (S.C || []).forEach(a => mp(a, 1)); (S.A || []).forEach(a => mp(a, 1));
             (S.V || []).forEach(e => { const t = e[0]; if (t === 'f') mp(e, 2); else if (t === 'b' || t === 'sh' || t === 'bw') mp(e, 1); else if (t === 'd') mp(e, 1); });
         }
-        g._remEn = S.RM >= 0 ? S.RM : null;
+        g._remEn = S.RM >= 0 ? S.RM : null; g._totEn = S.RT | 0;
         if (S.FE) { this.fe = S.FE[0]; this.feNeed = S.FE[1]; } this.twS = S.TW || null;
         this.lastQ = S.q; this.snapAt = performance.now(); this.lastSnapMs = Date.now();
         const g = G, me = this.me(), T = COOP_TYPES;
