@@ -444,10 +444,13 @@ document.addEventListener('keydown', e => { const t = e.target; if (t && (t.tagN
 // ===== 等比例縮放：遊戲以「虛擬世界」(寬 ≥ 540、高 900 為基準) 運作，畫布再等比例放大到實際螢幕 =====
 // ★ 版本號格式：日期＋英文字母，如 20261116a 是當天第一版、20261116b 是第二版（較新）。
 // ★ 不要手動修改！請在專案資料夾執行  node release.js  ，它會自動產生新版本號、同步 sw.js、並更新 version.json（檔案清單與雜湊值）。
-const APP_VERSION = '20261229b', APP_AUTHOR = '郭柏宏';
+const APP_VERSION = '20261231b', APP_AUTHOR = '郭柏宏';
 // 版本更新紀錄（大廳「版本更新紀錄」磚會顯示）。★每次發佈新版本：在最上面加一筆 { v: '版本號', items: [重點條列] }；只顯示最近 5 筆，更舊的會自動被擠掉（CHANGE_KEEP）
 const CHANGE_KEEP = 5;
 const CHANGELOG = [
+    { v: '20261231b', items: [
+        '修正同機多人對戰中，只有主帳號套用徽章效果的問題：其他已登入的玩家現在會套用自己帳號裝載的徽章。',
+    ] },
     { v: '20261229b', items: [
         'PK 對戰保留各戰機特性（火力削弱）：追蹤彈、極光雷射、烈焰號必爆與連擊、穿甲加傷、環陣號抵銷敵彈、助力號能量增益。',
     ] },
@@ -1589,20 +1592,20 @@ class Game {
         const S = this.ship(id), E = k => this.lvOf(id, k), stormX = S.pat === 'focus' ? this.xOf(id, 'rate') : 0;   // 連射號射速已逼近間隔下限：射速突破不再加快，改成讓子彈變長
         return { len: stormX * STORM_LEN, dmg: S.dmg * (1 + 0.5 * E('dmg')), iv: Math.max(55, S.int * Math.pow(0.92, E('rate') - stormX)), hp: S.hp + 20 * E('hp'), spd: S.spd * (1 + 0.10 * E('spd')), pen: E('pen'), crit: Math.min(0.95, CRIT_BASE + ((S.critMax || 0.5) - CRIT_BASE) * E('crit') / S.cap.crit) };
     }
-    badgeSt(st) {   // 攻擊／血量／爆擊／移速徽章（PK 對戰與免登入單機不套用）
-        let p = null; try { p = online.profile; } catch (e) {}
-        if (!p || this.freeMode || this._pkFleet || this.pkMode) return st;
+    badgeSt(st, who) {   // 攻擊／血量／爆擊／移速徽章（PK 對戰與免登入單機不套用；who：同機多人時其他已登入玩家自己的帳號資料）
+        let p = who || null; if (!p) try { p = online.profile; } catch (e) {}
+        if (!p || (!who && this.freeMode) || this._pkFleet || this.pkMode) return st;
         const fx = badgeFxOf(p); if (!(fx.atk || fx.crit || fx.hp || fx.spd)) return st;
         return Object.assign({}, st, { dmg: st.dmg * (1 + fx.atk), hp: Math.round(st.hp * (1 + fx.hp)), spd: st.spd * (1 + fx.spd), crit: Math.min(0.95, st.crit + fx.crit) });
     }
-    badgeFields() {   // 戰鬥與商店會用到的其他徽章效果（PK 對戰與免登入單機一律為 0）
+    badgeFields(who) {   // 戰鬥與商店會用到的其他徽章效果（PK 對戰與免登入單機一律為 0）
         const z = { bdgArm: 0, bdgBx: 0, bdgRes: 0, bdgFe: 0, bdgDm: 0, bdgGx: 0, bdgDmG: 0, bdgGxG: 0 };
-        let p = null; try { p = online.profile; } catch (e) {}
-        if (!p || this.freeMode || this._pkFleet || this.pkMode) return z;
+        let p = who || null; if (!p) try { p = online.profile; } catch (e) {}
+        if (!p || (!who && this.freeMode) || this._pkFleet || this.pkMode) return z;
         const f = badgeFxOf(p);
         return { bdgArm: f.arm, bdgBx: f.bx | 0, bdgRes: f.res, bdgFe: f.fe, bdgDm: f.dmoff, bdgGx: f.gxoff, bdgDmG: f.dmg, bdgGxG: f.gxg };
     }
-    badgeBd() { const f = this.badgeFields(); return { a: f.bdgArm, x: f.bdgBx, r: f.bdgRes, f: f.bdgFe }; }   // 多人闖關：隨戰機資料送給主控端模擬
+    badgeBd(who) { const f = this.badgeFields(who); return { a: f.bdgArm, x: f.bdgBx, r: f.bdgRes, f: f.bdgFe }; }   // 多人闖關：隨戰機資料送給主控端模擬
     dmc(c, tc) { const d = tc ? 0 : this.badgeFields().bdgDm; return (!(c > 0) || !(d > 0)) ? c : Math.max(1, Math.round(c * (1 - d))); }   // 暗物質花費折扣（雙星幣商品不打折）
     gxc(c) { const d = this.badgeFields().bdgGx; return (!(c > 0) || !(d > 0)) ? c : Math.max(1, Math.round(c * (1 - d))); }   // 銀河幣花費折扣
     applyUpgrades() {
@@ -6439,7 +6442,7 @@ const lcoop = window.lcoop = {
             if ((await d.collection('banned').doc(uid).get()).exists) throw new Error('此帳號已被停權');
             const snap = await d.collection('users').doc(uid).get(); if (!snap.exists) throw new Error('找不到這個帳號的角色資料（請先用一般登入進遊戲一次）');
             const prof = snap.data(), sv = prof.save || null, fleet = fleetFromSave(sv);
-            this.pl[i] = { kind: 'acct', cl: prof.cl | 0, tl: prof.tw | 0, name: prof.name || u, sid: sv && fleet[sv.i] && fleet[sv.i].own ? sv.i : 'star', acct: { app, auth: a, db: d, uid }, lo: { fleet, mg: Math.min(MAGNET_MAX, (sv && sv.m) || 0), sl: Math.max(1, Math.min(6, (sv && sv.s) || 1)) } };
+            this.pl[i] = { kind: 'acct', prof, cl: prof.cl | 0, tl: prof.tw | 0, name: prof.name || u, sid: sv && fleet[sv.i] && fleet[sv.i].own ? sv.i : 'star', acct: { app, auth: a, db: d, uid }, lo: { fleet, mg: Math.min(MAGNET_MAX, (sv && sv.m) || 0), sl: Math.max(1, Math.min(6, (sv && sv.s) || 1)) } };
             this.msg[i] = ''; this.render();
         } catch (e) {
             try { if (app) { await app.auth().signOut(); await app.delete(); } } catch (e2) {}
@@ -6460,7 +6463,7 @@ const lcoop = window.lcoop = {
         const list = [];
         for (let i = 0; i < this.n; i++) {
             const pl = this.pl[i], lo = this.loadout(pl); if (!lo.fleet[pl.sid] || !lo.fleet[pl.sid].own) pl.sid = 'star';
-            list.push({ id: 'L' + (i + 1), name: `P${i + 1} ${pl.name}`, sid: pl.sid, fleet: lo.fleet, mg: lo.mg, sl: lo.sl });
+            list.push({ id: 'L' + (i + 1), name: `P${i + 1} ${pl.name}`, sid: pl.sid, fleet: lo.fleet, mg: lo.mg, sl: lo.sl, prof: pl.kind === 'acct' ? pl.prof : null });
         }
         this.cur = list; this.pl.forEach(p => { p.up = null; p.coins = 0; });
         coop.beginLocal(list, this.stageSel(), !!this.twin, this.bondPts | 0);
@@ -6489,7 +6492,7 @@ const lcoop = window.lcoop = {
             }
             const chk = await ref.get({ source: 'server' }), cs = chk.exists ? chk.data() : {};
             if (!(cs.save && ((pl.res && pl.res.twin ? cs.save.tc : cs.save.g) | 0) >= (pl._want | 0))) throw new Error('寫入後核對不符，請按「重試上傳」');
-            pl.up = 'ok';
+            pl.prof = cs; pl.up = 'ok';   // 更新帳號資料：剛解鎖的徽章階數下一場就生效
         }
         catch (e) { pl.up = 'fail'; pl.err = errMsg(e); }
         pl._busy = false; this.paint();
@@ -6538,9 +6541,9 @@ Object.assign(coop, {
         const kx = (g.keys[K.r] ? 1 : 0) - (g.keys[K.l] ? 1 : 0), ky = (g.keys[K.d] ? 1 : 0) - (g.keys[K.u] ? 1 : 0), kl = Math.hypot(kx, ky) || 1;
         pl.pos.x = Math.max(20, Math.min(WORLD.w - 20, pl.pos.x + kx / kl * spd * dt)); pl.pos.y = Math.max(20, Math.min(WORLD.h - 20, pl.pos.y + ky / kl * spd * dt));
     },
-    packWith(fleet, mg, sl, sid) {   // 用「那位玩家自己的機庫」算出機體數值
+    packWith(fleet, mg, sl, sid, prof) {   // 用「那位玩家自己的機庫」算出機體數值
         const keep = G.fleet; G.fleet = fleet;
-        try { const st = fleet === keep ? G.badgeSt(G.statsOf(sid)) : G.statsOf(sid), S = G.ship(sid); return { sid, len: st.len || 0, dmg: st.dmg, iv: st.iv, pen: st.pen, crit: st.crit, hp: st.hp, spd: st.spd, cov: G.lvOf(sid, 'cov'), wl: G.lvOf(sid, 'dmg'), r: S.r, bd: fleet === keep ? G.badgeBd() : null, mg, sl, al: coop.allyPacks(fleet, sid) }; }
+        try { const mine = fleet === keep, st = mine || prof ? G.badgeSt(G.statsOf(sid), mine ? null : prof) : G.statsOf(sid), S = G.ship(sid); return { sid, len: st.len || 0, dmg: st.dmg, iv: st.iv, pen: st.pen, crit: st.crit, hp: st.hp, spd: st.spd, cov: G.lvOf(sid, 'cov'), wl: G.lvOf(sid, 'dmg'), r: S.r, bd: mine ? G.badgeBd() : prof ? G.badgeBd(prof) : null, mg, sl, al: coop.allyPacks(fleet, sid) }; }
         finally { G.fleet = keep; }
     },
     beginLocal(players, stage, twin, bondPts) {
@@ -6556,7 +6559,7 @@ Object.assign(coop, {
         G.twinMode = !!twin; setAffix(!!twin); this.fe = 0; this.fw = 0; G.hit9 = false; this.feNeed = twin ? twinNeed(bondPts) : 0; this._feFire = false; this.twS = null; this._twPass = false;
         const el = document.querySelector('.hud-dm'); if (el && el.firstChild) el.firstChild.nodeValue = twin ? '雙星幣: ' : '銀河幣: ';
         this.P = {};
-        players.forEach((p, i) => { const P = { uid: p.id, name: p.name, host: i === 0, alive: true, left: false, in: null, at: performance.now() }; if (i > 0) P.s = this.freshState(this.packWith(p.fleet, p.mg, p.sl, p.sid)); this.P[p.id] = P; });
+        players.forEach((p, i) => { const P = { uid: p.id, name: p.name, host: i === 0, alive: true, left: false, in: null, at: performance.now() }; if (i > 0) P.s = this.freshState(this.packWith(p.fleet, p.mg, p.sl, p.sid, p.prof)); this.P[p.id] = P; });
         G.coopAl = this.allyPacks(players[0].fleet, players[0].sid);   // 主控端（玩家 1）自己的友軍名單
         G.fillEmptySlots();
         G.bullets.get = function () { const o = ObjectPool.prototype.get.call(this); o.owner = coop.cur; return o; };
